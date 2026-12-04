@@ -13,6 +13,7 @@ import attendanceCamera from './components/attendance-camera';
 import realTimeClock from './components/real-time-clock';
 import { barcodeDirective, barcodeGenerator } from './components/barcode';
 import { isDemo } from './lib/util';
+import rfidCardEditor from './components/rfid-card-editor';
 
 window.Alpine = Alpine;
 
@@ -33,6 +34,7 @@ Alpine.data('reportExport', reportExport);
 Alpine.data('attendanceCamera', attendanceCamera);
 Alpine.data('realTimeClock', realTimeClock);
 Alpine.data('barcodeGenerator', barcodeGenerator);
+Alpine.data('rfidCardEditor', rfidCardEditor);
 
 /*
  * Halaman dipulihkan dari back/forward cache (tombol Kembali browser) membawa state lama:

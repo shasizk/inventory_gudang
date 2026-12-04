@@ -3,6 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\RfidCard;
+use App\Models\RfidCardTemplate;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\View\View;
@@ -14,9 +15,9 @@ class RfidCardController extends Controller
      */
     public function index(Request $request): View
     {
+        $templates = RfidCardTemplate::orderBy('name')->get();
         $query = RfidCard::query();
 
-        // Filter pencarian UID atau Nama
         if ($search = $request->input('search')) {
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'like', "%{$search}%")
@@ -24,14 +25,13 @@ class RfidCardController extends Controller
             });
         }
 
-        // Filter Peran / Role
         if ($role = $request->input('role')) {
             $query->where('role', $role);
         }
 
         $cards = $query->orderBy('name', 'asc')->get();
 
-        return view('pages.users.cards', compact('cards'));
+        return view('pages.users.cards', compact('cards', 'templates'));
     }
 
     /**
@@ -39,23 +39,40 @@ class RfidCardController extends Controller
      */
     public function store(Request $request): RedirectResponse
     {
-        // Normalisasi UID: hapus semua spasi, jadikan kapital
-        $cleanUid = strtoupper(preg_replace('/\s+/', '', $request->input('uid')));
+        $cleanUid = strtoupper(preg_replace('/\s+/', '', (string) $request->input('uid')));
         $request->merge(['uid' => $cleanUid]);
+
         $validated = $request->validate([
             'uid' => ['required', 'string', 'max:50', 'unique:rfid_cards,uid'],
             'name' => ['required', 'string', 'max:80'],
             'role' => ['required', 'string', 'in:owner,admin,teknisi,noc'],
             'active' => ['nullable'],
+            'template_id' => ['nullable', 'exists:rfid_card_templates,id'],
+            'photo' => ['nullable', 'required_with:template_id', 'image', 'mimes:jpg,jpeg,png,webp', 'max:5120'],
+            'photo_crop' => ['nullable', 'array'],
+            'photo_crop.x' => ['nullable', 'numeric', 'between:-1,1'],
+            'photo_crop.y' => ['nullable', 'numeric', 'between:-1,1'],
+            'photo_crop.zoom' => ['nullable', 'numeric', 'between:1,3'],
         ]);
 
-        // Format UID agar rapi: bersihkan spasi ganda, jadikan huruf kapital
+        $photoPath = $request->file('photo')?->store('rfid-photos', 'public');
+
         $validated['uid'] = strtoupper(preg_replace('/\s+/', '', trim($validated['uid'])));
         $validated['active'] = $request->boolean('active', true);
 
-        RfidCard::create($validated);
+        RfidCard::create([
+            'uid' => $validated['uid'],
+            'name' => $validated['name'],
+            'role' => $validated['role'],
+            'active' => $validated['active'],
+            'template_id' => $validated['template_id'] ?? null,
+            'photo_path' => $photoPath,
+            'photo_crop' => $validated['photo_crop'] ?? null,
+        ]);
 
-        return redirect()->route('cards.index')->with('success', "Kartu untuk {$validated['name']} berhasil didaftarkan.");
+        return redirect()
+            ->route('cards.index')
+            ->with('success', "Kartu untuk {$validated['name']} berhasil didaftarkan.");
     }
 
     /**
@@ -77,7 +94,9 @@ class RfidCardController extends Controller
 
         $card->update($validated);
 
-        return redirect()->route('cards.index')->with('success', "Data kartu {$card->name} berhasil diperbarui.");
+        return redirect()
+            ->route('cards.index')
+            ->with('success', "Data kartu {$card->name} berhasil diperbarui.");
     }
 
     /**
@@ -89,7 +108,8 @@ class RfidCardController extends Controller
         $name = $card->name;
         $card->delete();
 
-        return redirect()->route('cards.index')->with('success', "Kartu {$name} telah dihapus dari sistem.");
+        return redirect()
+            ->route('cards.index')
+            ->with('success', "Kartu {$name} telah dihapus dari sistem.");
     }
 }
-

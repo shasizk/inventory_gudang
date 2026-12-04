@@ -6,6 +6,7 @@ use App\Http\Controllers\SerialNumberController;
 use App\Http\Controllers\RfidCardController;
 use App\Http\Controllers\DoorLogController;
 use App\Http\Controllers\Api\DoorApiController;
+use App\Http\Controllers\RfidCardTemplateController;
 
 // Login, register, OTP, logout, My Profile
 require __DIR__ . '/auth.php';
@@ -41,6 +42,11 @@ Route::middleware('auth')->group(function () {
         Route::post('/', 'store')->name('serial.store');
         Route::delete('/{id}', 'destroy')->name('serial.destroy');
     });
+
+    Route::get('/user-management/kartu/template', [RfidCardTemplateController::class, 'index'])
+    ->name('card-templates.index');
+    Route::post('/user-management/kartu/template', [RfidCardTemplateController::class, 'store'])
+        ->name('card-templates.store');
 
     require __DIR__ . '/frontend.php';
 });

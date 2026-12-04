@@ -15,6 +15,9 @@ class RfidCard extends Model
         'role',
         'active',
         'last_used_at',
+        'template_id',
+        'photo_path',
+        'photo_crop',
     ];
 
     protected $casts = [
