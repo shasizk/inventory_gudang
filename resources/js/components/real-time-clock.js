@@ -4,7 +4,6 @@ export default function realTimeClock(timeZone) {
         timeZone,
         hour: '2-digit',
         minute: '2-digit',
-        second: '2-digit',
         hourCycle: 'h23',
     });
     const dateFormatter = new Intl.DateTimeFormat('id-ID', {
@@ -27,7 +26,9 @@ export default function realTimeClock(timeZone) {
 
         update() {
             this.now = new Date();
-            this.time = timeFormatter.format(this.now);
+            // Ambil hanya jam & menit lalu normalkan pemisah menjadi titik
+            const parts = timeFormatter.format(this.now).replace(':', '.').split('.');
+            this.time = `${parts[0]}.${parts[1]}`;
             this.date = dateFormatter.format(this.now);
         },
 

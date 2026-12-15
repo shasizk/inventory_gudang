@@ -1,101 +1,66 @@
 import { request } from '../lib/api';
 
 /*
- * Chart.js (±200 kB) hanya dimuat di halaman yang punya grafik (dashboard), tidak ikut membebani halaman lain.
- * Vite memecahnya menjadi file terpisah secara otomatis.
+ * Grafik arus barang (desain A): batang divergen, masuk ke atas (biru), keluar ke bawah (oranye),
+ * dengan satu garis nol. Digambar dengan HTML biasa (tanpa Chart.js) agar ringan dan mengikuti token warna.
+ *
+ * Format respons endpoint (GET ?range=14d):
+ *   { labels: ['24 Nov', ...], in: [3, 0, ...], out: [1, 4, ...] }   // panjang ketiganya sama
  */
-let chartLib;
-const loadChart = async () => {
-    if (!chartLib) {
-        chartLib = (await import('chart.js/auto')).default;
-        chartLib.defaults.font.family = "'Barlow', ui-sans-serif, system-ui, sans-serif";
-        chartLib.defaults.font.size = 13;
-    }
-    return chartLib;
-};
+export default ({ endpoint, range = '14d' } = {}) => ({
+    range,
+    loading: true,
+    error: null,
+    days: [],
+    hover: null,
+    _seq: 0,
 
-/** Grafik batang sirkulasi barang masuk vs keluar. Instance Chart disimpan di luar state reaktif Alpine. */
-export default ({ endpoint } = {}) => {
-    let chart = null;
-    const token = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+    init() {
+        this.load();
+        this.$watch('range', () => this.load());
+    },
 
-    return {
-        range: '7d',
-        loading: true,
-        error: null,
-        empty: false,
-        totals: { in: 0, out: 0 },
-        _seq: 0,
+    get totals() {
+        const sum = (k) => this.days.reduce((a, d) => a + d[k], 0);
+        return { in: sum('in'), out: sum('out'), net: sum('in') - sum('out') };
+    },
+    get empty() {
+        return !this.days.length || (this.totals.in === 0 && this.totals.out === 0);
+    },
+    /** Skala bersama untuk atas & bawah agar tinggi batang masuk dan keluar bisa dibandingkan */
+    get max() {
+        return Math.max(1, ...this.days.map((d) => Math.max(d.in, d.out)));
+    },
+    pct(value) {
+        return `${(value / this.max) * 100}%`;
+    },
+    /** Label sumbu: cukup tiap ~2 hari agar tidak berdesakan di layar kecil */
+    showLabel(index) {
+        const step = this.days.length > 16 ? 5 : this.days.length > 8 ? 2 : 1;
+        return (this.days.length - 1 - index) % step === 0;
+    },
+    get readout() {
+        const d = this.days[this.hover];
+        return d ? `${d.label}: masuk ${d.in}, keluar ${d.out}` : '';
+    },
+    signed(n) {
+        return (n > 0 ? '+' : n < 0 ? '−' : '') + Math.abs(n).toLocaleString('id-ID');
+    },
 
-        init() {
-            this.load();
-            this.$watch('range', () => this.load());
-        },
-
-        async load() {
-            const seq = ++this._seq; // ganti 7↔30 hari cepat: hanya respons terakhir yang dipakai
-            this.loading = true;
-            this.error = null;
-            try {
-                const raw = await request(`${endpoint}?range=${this.range}`);
-                if (seq !== this._seq) return;
-                const labels = Array.isArray(raw?.labels) ? raw.labels.map(String) : [];
-                const series = (list) => labels.map((_, i) => Math.max(0, Number(list?.[i]) || 0)); // panjang selalu = labels
-                const data = { labels, in: series(raw?.in), out: series(raw?.out) };
-                const sum = (list = []) => list.reduce((a, b) => a + b, 0);
-                this.totals = { in: sum(data.in), out: sum(data.out) };
-                this.empty = !data.labels?.length || (this.totals.in === 0 && this.totals.out === 0);
-                await this.render(data);
-            } catch (error) {
-                if (seq === this._seq) this.error = error.message;
-            } finally {
-                if (seq === this._seq) this.loading = false;
-            }
-        },
-
-        async render(data) {
-            const Chart = await loadChart();
-            const datasets = [
-                { label: 'Masuk', data: data.in, backgroundColor: token('--color-in-600'), borderRadius: 3, maxBarThickness: 16 },
-                { label: 'Keluar', data: data.out, backgroundColor: token('--color-out-600'), borderRadius: 3, maxBarThickness: 16 },
-            ];
-            if (chart) {
-                chart.data.labels = data.labels;
-                chart.data.datasets.forEach((ds, i) => (ds.data = datasets[i].data));
-                chart.update();
-                return;
-            }
-            chart = new Chart(this.$refs.canvas, {
-                type: 'bar',
-                data: { labels: data.labels, datasets },
-                options: {
-                    responsive: true,
-                    maintainAspectRatio: false,
-                    interaction: { mode: 'index', intersect: false },
-                    plugins: {
-                        legend: { display: false },
-                        tooltip: {
-                            backgroundColor: token('--color-ink-900'),
-                            padding: 10,
-                            callbacks: { label: (ctx) => ` ${ctx.dataset.label}: ${ctx.parsed.y} unit` },
-                        },
-                    },
-                    scales: {
-                        x: { grid: { display: false }, ticks: { color: token('--color-ink-500'), maxRotation: 0, autoSkipPadding: 12 } },
-                        y: {
-                            beginAtZero: true,
-                            ticks: { precision: 0, color: token('--color-ink-500') },
-                            grid: { color: token('--color-concrete-200') },
-                            border: { display: false },
-                        },
-                    },
-                },
-            });
-        },
-
-        destroy() {
-            chart?.destroy();
-            chart = null;
-        },
-    };
-};
+    async load() {
+        const seq = ++this._seq; // ganti rentang cepat: hanya respons terakhir yang dipakai
+        this.loading = true;
+        this.error = null;
+        try {
+            const raw = await request(`${endpoint}?range=${this.range}`);
+            if (seq !== this._seq) return;
+            const labels = Array.isArray(raw?.labels) ? raw.labels.map(String) : [];
+            const val = (list, i) => Math.max(0, Number(list?.[i]) || 0);
+            this.days = labels.map((label, i) => ({ label, in: val(raw?.in, i), out: val(raw?.out, i) }));
+        } catch (error) {
+            if (seq === this._seq) this.error = error.status === 501 ? 'Data grafik belum disediakan server (endpoint statistik belum dibuat).' : error.message;
+        } finally {
+            if (seq === this._seq) this.loading = false;
+        }
+    },
+});

@@ -23,6 +23,7 @@ import { HttpError, beep, clock, isDemo } from '../lib/util';
 export default ({
     mode = 'out',
     endpoint,
+    lookupEndpoint = null, // GET ?code=... untuk menampilkan nama & sisa stok sebelum konfirmasi kamera
     minLength = 4,
     maxLength = 64,
     maxQty = 999,
@@ -47,11 +48,26 @@ export default ({
     _lastCode: '',
     _lastCodeAt: 0,
 
+    // ---- Kamera (desain A) ----
+    input: 'usb', // usb | kamera
+    camState: 'off', // off | starting | on | paused | error
+    camError: '',
+    cameras: [],
+    cameraId: '',
+    candidate: null, // { code, name, stock, unit, found, from: 'camera'|'link' } menunggu konfirmasi
+    _controls: null,
+    _ignored: {},
+
     init() {
         this.message = this.idleMessage();
+        this.readUrl();
         this._onKey = (e) => this.captureGlobal(e);
         this._refocus = () => setTimeout(() => this.focus(), 60);
-        this._onVisible = () => !document.hidden && this._refocus();
+        this._onVisible = () => {
+            if (document.hidden) return this.camState === 'on' && this.stopCamera('paused');
+            if (this.camState === 'paused' && this.input === 'kamera') this.startCamera();
+            this._refocus();
+        };
         window.addEventListener('keydown', this._onKey, true);
         window.addEventListener('close-modal', this._refocus);
         window.addEventListener('focus', this._refocus);
@@ -61,6 +77,7 @@ export default ({
     },
 
     destroy() {
+        this.stopCamera();
         window.removeEventListener('keydown', this._onKey, true);
         window.removeEventListener('close-modal', this._refocus);
         window.removeEventListener('focus', this._refocus);
@@ -215,6 +232,7 @@ export default ({
 
     /** Respons yang bentuknya tidak sesuai kontrak ditolak dengan pesan jelas, bukan "Cannot read properties of undefined" */
     assertShape(data) {
+        if (!data || typeof data !== 'object') throw new HttpError(500, 'Respons server kosong.');
         const ok = this.mode === 'in'
             ? typeof data?.found === 'boolean' && (!data.found || (data.item && data.item.name))
             : data?.item && data.item.name && data.item.stock_after !== undefined;
@@ -238,7 +256,7 @@ export default ({
         const item = { ...data.item, stock_after: Number(data.item.stock_after) || 0, low_stock: Boolean(data.item.low_stock) };
         this.state = item.low_stock ? 'warning' : 'success';
         this.message = `${item.name} keluar ${job.qty} unit. Sisa stok ${item.stock_after}.` + (item.low_stock ? ' Stok sudah di bawah batas minimum.' : '');
-        this.log(job.code, item.name, this.state, `−${job.qty}, sisa ${item.stock_after}`);
+        this.log(job.code, item.name, this.state, `−${job.qty} · sisa ${item.stock_after}${item.low_stock ? ', menipis' : ''}`);
         beep(true);
         this.$store.toast[item.low_stock ? 'warning' : 'success'](item.low_stock ? 'Barang keluar, stok menipis' : 'Barang keluar tercatat', this.message);
         window.dispatchEvent(new CustomEvent('scan-result', { detail: { mode: 'out', code: job.code, data } }));
@@ -247,7 +265,7 @@ export default ({
     fail(code, message) {
         this.state = 'error';
         this.message = message;
-        this.log(code || '(kosong)', 'Scan gagal', 'error', '');
+        this.log(code || '(kosong)', code || 'Scan gagal', 'error', message);
         beep(false);
         this.$store.toast.error('Scan gagal', message);
     },
@@ -255,6 +273,141 @@ export default ({
     log(code, label, status, note = '') {
         this.recent.unshift({ id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, code, label, status, note, time: clock(new Date()) });
         this.recent = this.recent.slice(0, 6);
+    },
+
+    /* ================= Kamera laptop/HP ================= */
+
+    /** ?mode=kamera membuka tab kamera; ?scan=KODE (dari kolom scan di bilah atas) jadi kandidat yang harus dikonfirmasi */
+    readUrl() {
+        const url = new URL(location.href);
+        const code = this.sanitize(url.searchParams.get('scan'));
+        const wantCamera = url.searchParams.get('mode') === 'kamera';
+        if (code || wantCamera) {
+            // Hapus dari alamat agar muat ulang halaman tidak mencatat ulang kode yang sama
+            url.searchParams.delete('scan');
+            url.searchParams.delete('mode');
+            history.replaceState(history.state, '', url);
+        }
+        if (wantCamera) this.$nextTick(() => this.setInput('kamera'));
+        if (code) this.propose(code, 'link');
+    },
+
+    setInput(value) {
+        this.input = value;
+        if (value === 'kamera') this.startCamera();
+        else {
+            this.stopCamera();
+            this.$nextTick(() => this.focus());
+        }
+    },
+
+    get cameraSupported() {
+        return Boolean(navigator.mediaDevices?.getUserMedia);
+    },
+
+    async startCamera() {
+        if (this.camState === 'starting' || this.camState === 'on') return;
+        if (!this.cameraSupported) {
+            this.camState = 'error';
+            this.camError = window.isSecureContext
+                ? 'Browser ini tidak mendukung akses kamera. Coba Chrome atau Edge versi terbaru.'
+                : 'Kamera hanya bisa dipakai lewat https atau localhost. Buka aplikasi dengan alamat https, atau pakai scanner USB.';
+            return;
+        }
+        this.camState = 'starting';
+        this.camError = '';
+        try {
+            // Dimuat hanya saat kamera dipakai (±150 kB), tidak membebani halaman lain
+            const { BrowserMultiFormatReader } = await import('@zxing/browser');
+            this._reader ??= new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 120, delayBetweenScanSuccess: 600 });
+            let saved = '';
+            try { saved = localStorage.getItem('scan-camera') || ''; } catch {}
+            const constraints = this.cameraId || saved
+                ? { video: { deviceId: { exact: this.cameraId || saved } } }
+                : { video: { facingMode: { ideal: 'environment' }, width: { ideal: 1280 } } };
+            this._controls = await this._reader.decodeFromConstraints(constraints, this.$refs.video, (result) => {
+                if (result) this.onCameraRead(result.getText());
+            });
+            this.camState = 'on';
+            // Daftar kamera baru lengkap setelah izin diberikan
+            const devices = await navigator.mediaDevices.enumerateDevices();
+            this.cameras = devices.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, label: d.label || `Kamera ${i + 1}` }));
+            const track = this.$refs.video?.srcObject?.getVideoTracks?.()[0];
+            this.cameraId = track?.getSettings?.().deviceId || this.cameraId || this.cameras[0]?.id || '';
+        } catch (error) {
+            this.camState = 'error';
+            this.camError = {
+                NotAllowedError: 'Izin kamera ditolak. Klik ikon kamera di kolom alamat browser, pilih Izinkan, lalu coba lagi.',
+                NotFoundError: 'Tidak ada kamera yang terdeteksi di perangkat ini.',
+                NotReadableError: 'Kamera sedang dipakai aplikasi lain (mis. Zoom/WhatsApp). Tutup aplikasi itu lalu coba lagi.',
+                OverconstrainedError: 'Kamera yang dipilih tidak tersedia. Pilih kamera lain.',
+            }[error?.name] ?? `Kamera tidak dapat dibuka (${error?.message || error}).`;
+            if (error?.name === 'OverconstrainedError') {
+                this.cameraId = '';
+                try { localStorage.removeItem('scan-camera'); } catch {}
+            }
+        }
+    },
+
+    stopCamera(next = 'off') {
+        try { this._controls?.stop(); } catch {}
+        this._controls = null;
+        if (this.camState !== 'error' || next === 'off') this.camState = next;
+    },
+
+    toggleCamera() {
+        this.camState === 'on' ? this.stopCamera('paused') : this.startCamera();
+    },
+
+    async switchCamera(id) {
+        this.cameraId = id;
+        try { localStorage.setItem('scan-camera', id); } catch {}
+        this.stopCamera();
+        await this.startCamera();
+    },
+
+    onCameraRead(raw) {
+        const code = this.sanitize(raw);
+        if (!code || this.candidate || this.busy) return;
+        // Kode yang baru saja diabaikan/dicatat tidak langsung muncul lagi selama 4 detik
+        if (Date.now() - (this._ignored[code] || 0) < 4000) return;
+        this.propose(code, 'camera');
+    },
+
+    /** Hasil kamera/tautan TIDAK langsung dicatat: tampil dulu sebagai kandidat untuk dikonfirmasi */
+    async propose(code, from) {
+        if (code.length < minLength || code.length > maxLength) return;
+        beep(true);
+        this.candidate = { code, from, name: null, stock: null, unit: 'unit', found: null };
+        if (!lookupEndpoint) return;
+        try {
+            const data = await request(`${lookupEndpoint}?code=${encodeURIComponent(code)}`);
+            if (this.candidate?.code !== code) return;
+            this.candidate = {
+                ...this.candidate,
+                found: Boolean(data?.found),
+                name: data?.item?.name ?? null,
+                stock: data?.item?.stock ?? null,
+                unit: data?.item?.unit ?? 'unit',
+            };
+        } catch {
+            /* Pencarian nama gagal (endpoint belum ada): kode tetap bisa dikonfirmasi */
+        }
+    },
+
+    confirmCandidate() {
+        const c = this.candidate;
+        if (!c) return;
+        this._ignored[c.code] = Date.now();
+        this._lastCode = ''; // konfirmasi sengaja, bukan pantulan scanner
+        this.candidate = null;
+        this.enqueue(c.code, c.from === 'camera' ? 'camera' : 'manual');
+    },
+
+    dismissCandidate() {
+        if (this.candidate) this._ignored[this.candidate.code] = Date.now();
+        this.candidate = null;
+        if (this.input === 'usb') this.$nextTick(() => this.focus());
     },
 
     get statusClass() {

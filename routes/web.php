@@ -42,5 +42,10 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', 'destroy')->name('serial.destroy');
     });
 
+
+ 
+    Route::view('/user-management/card-templates', 'pages.users.card-templates')
+    ->name('card-templates.index');
+
     require __DIR__ . '/frontend.php';
 });

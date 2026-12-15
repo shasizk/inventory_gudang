@@ -83,7 +83,7 @@
 
             <p class="text-center text-sm text-ink-500">
                 Sudah punya akun?
-                <a href="{{ route('login') }}" class="font-semibold text-in-600 hover:underline">Masuk</a>
+                <a href="{{ route('login') }}" class="font-semibold text-brand-900 underline underline-offset-2 hover:text-brand-700">Masuk</a>
             </p>
         </form>
     </x-auth-shell>

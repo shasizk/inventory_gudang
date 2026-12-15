@@ -76,6 +76,31 @@ class OtpController extends Controller
             : back()->with('otp_error', 'Email gagal dikirim. Periksa pengaturan SMTP lalu coba lagi.');
     }
 
+    public function resendUser(User $user, OtpService $otp, Request $request)
+    {
+        $role = strtolower((string) $request->user()->role);
+
+        abort_unless(
+            in_array($role, ['owner', 'admin'], true),
+            403,
+            'Anda tidak punya hak mengirim ulang kode OTP.'
+        );
+
+        if ($user->email_verified_at !== null) {
+            return back()->with('error', 'Email akun ini sudah terverifikasi.');
+        }
+
+        if (($wait = $otp->resendIn($user->email)) > 0) {
+            return back()->with('error', "Tunggu {$wait} detik sebelum meminta kode lagi.");
+        }
+
+        if (! $otp->issue($user)) {
+            return back()->with('error', 'Email OTP gagal dikirim. Periksa pengaturan SMTP lalu coba lagi.');
+        }
+
+        return back()->with('success', 'Kode OTP baru sudah dikirim ke ' . $user->email . '.');
+    }
+
     private function pendingEmail(): ?string
     {
         $email = session('otp_email');

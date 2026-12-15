@@ -5,63 +5,82 @@
 @source '../js';
 
 /*
- * Token desain "Smart Gudang"
- * ink      : biru baja gelap (sidebar, teks utama, tombol utama)
- * concrete : abu beton dingin (latar, garis)
- * hazard   : kuning keselamatan gudang, HANYA untuk aksi scan & status pintu
- * in/out/warn/ok/bad : status IN, OUT, WARNING, SUCCESS, DITOLAK
+ * Token desain "Smart Gudang" — desain A (2026-12)
+ * brand    : hijau mesin (bilah atas, tombol utama, elemen aktif)
+ * ink      : teks & permukaan gelap (hijau-hitam)
+ * concrete : abu lantai gudang (latar, garis)
+ * hazard   : kuning keselamatan, HANYA untuk aksi scan & hal yang butuh perhatian
+ * in/out/warn/ok/bad : status IN, OUT, WARNING, SUCCESS, DITOLAK (selalu disertai ikon/teks)
+ * Nama token lama dipertahankan agar semua halaman yang sudah ada ikut berganti otomatis.
  */
 @theme {
-  --font-sans: 'Barlow', ui-sans-serif, system-ui, sans-serif;
-  --font-display: 'Barlow Semi Condensed', 'Barlow', ui-sans-serif, system-ui, sans-serif;
-  --font-code: 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-sans: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-display: 'Archivo', ui-sans-serif, system-ui, sans-serif;
+  --font-code: 'Martian Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
 
-  --color-ink-950: #0e1a26;
-  --color-ink-900: #1b2a3a;
-  --color-ink-800: #26394d;
-  --color-ink-700: #3b5167;
-  --color-ink-500: #53677b; /* v1.1: digelapkan, kontras 5,2:1 di latar beton (sebelumnya 4,2:1, gagal WCAG AA) */
-  --color-ink-400: #8396a8;
-  --color-ink-300: #aebbc8;
+  --color-brand-950: #0a2e29;
+  --color-brand-900: #0f3b35;
+  --color-brand-800: #1a4a43;
+  --color-brand-700: #2f635b;
+  --color-brand-300: #a9c2ba;
+  --color-brand-200: #c9dad4;
+  --color-brand-100: #d3e6e0;
 
-  --color-concrete-50: #f8f9f9;
-  --color-concrete-100: #eff2f3;
-  --color-concrete-200: #e2e7ea;
-  --color-concrete-300: #cdd5db;
+  --color-ink-950: #0e1f1b;
+  --color-ink-900: #17251f;
+  --color-ink-800: #24362f;
+  --color-ink-700: #2b3b36;
+  --color-ink-500: #4b5d56; /* 5,3:1 di latar #ecefea, lolos WCAG AA */
+  --color-ink-400: #7a8b84; /* hanya placeholder & ikon dekoratif */
+  --color-ink-300: #a9b6af;
 
-  --color-hazard-300: #fcdb6b;
-  --color-hazard-500: #f2b705;
-  --color-hazard-700: #8f6b00;
+  --color-concrete-50: #f6f8f5;
+  --color-concrete-100: #ecefea;
+  --color-concrete-200: #dce2dd;
+  --color-concrete-300: #c9d1cb;
 
-  --color-in-50: #eaf1fd;
-  --color-in-600: #1d5fd1;
-  --color-in-700: #164aa6;
-  --color-out-50: #fdeee6;
-  --color-out-600: #d4520c;
-  --color-out-700: #a63f08;
-  --color-warn-50: #fcf5dd;
-  --color-warn-600: #9a6b00;
-  --color-warn-700: #7a5400;
-  --color-ok-50: #e6f5ec;
-  --color-ok-600: #12824a;
-  --color-ok-700: #0c6538;
-  --color-bad-50: #fcebeb;
-  --color-bad-600: #c62828;
-  --color-bad-700: #9f1f1f;
+  --color-hazard-300: #ffe08a;
+  --color-hazard-500: #ffc20e;
+  --color-hazard-700: #7a5000;
+
+  --color-in-50: #e6eefb;
+  --color-in-600: #1f5fbf;
+  --color-in-700: #17489a;
+  --color-out-50: #fdede1;
+  --color-out-600: #d0620f;
+  --color-out-700: #9a4307;
+  --color-warn-50: #fff1c6;
+  --color-warn-500: #e0a800; /* isian grafik/bar saja, bukan teks */
+  --color-warn-600: #8a5a00;
+  --color-warn-700: #7a5000;
+  --color-ok-50: #e3f3e8;
+  --color-ok-500: #1e8e4e;
+  --color-ok-600: #1a7a43;
+  --color-ok-700: #17683b;
+  --color-bad-50: #fde8e6;
+  --color-bad-500: #c9302c;
+  --color-bad-600: #b42318;
+  --color-bad-700: #a3201a;
 }
 
 @layer base {
   html {
-    /* Lompatan anchor (#scan) tidak tertutup topbar yang sticky */
     scroll-padding-top: 5.5rem;
+    max-width: 100%;
+    overflow-x: clip;
   }
 
   body {
     @apply bg-concrete-100 font-sans text-[15px] text-ink-900 antialiased;
+    max-width: 100%;
+    overflow-x: clip;
   }
+  /* ...sisanya tetap */
+}
 
   h1, h2, h3 {
     @apply font-display;
+    font-stretch: 112%;
   }
 
   [x-cloak] {
@@ -73,6 +92,24 @@
     outline-offset: 2px;
   }
 
+  ::selection {
+    background: var(--color-hazard-300);
+    color: var(--color-ink-950);
+  }
+
+  .check {
+  @apply size-[18px] appearance-none rounded-[5px] border border-concrete-300 bg-white transition-colors;
+}
+
+.check:checked {
+  border-color: var(--color-hazard-500);
+  background-color: var(--color-hazard-500);
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath fill='none' stroke='%23172b25' stroke-linecap='round' stroke-linejoin='round' stroke-width='2.5' d='m3 8 3 3 7-7'/%3E%3C/svg%3E");
+  background-position: center;
+  background-repeat: no-repeat;
+  background-size: 13px;
+}
+
   @media (prefers-reduced-motion: reduce) {
     *, *::before, *::after {
       animation-duration: 0.01ms !important;
@@ -80,32 +117,37 @@
       transition-duration: 0.01ms !important;
     }
   }
-}
 
 @layer components {
   /* Panel: satu-satunya "wadah" konten. Radius lebih besar dari input/badge agar hierarki terbaca. */
   .panel {
-    @apply rounded-[10px] border border-concrete-300/80 bg-white;
+    @apply rounded-[14px] bg-white shadow-[0_1px_0_var(--color-concrete-300)];
   }
   .panel-head {
-    @apply flex flex-wrap items-center justify-between gap-3 border-b border-concrete-200 px-5 py-3.5;
+    @apply flex flex-wrap items-center justify-between gap-3 border-b border-concrete-100 px-[22px] py-4;
   }
   .panel-title {
-    @apply font-display text-[17px] font-semibold leading-tight text-ink-900;
+    @apply font-display text-lg font-bold leading-tight text-ink-900;
+    font-stretch: 112%;
+  }
+  /* Judul halaman: Archivo lebar, inilah karakter utama tipografi desain A */
+  .page-title {
+    @apply font-display text-[28px] leading-[1.1] font-bold tracking-[-0.02em] text-ink-900 sm:text-[34px];
+    font-stretch: 118%;
   }
 
   /* Tombol */
   .btn {
-    @apply inline-flex h-10 items-center justify-center gap-2 rounded-md px-3.5 text-[15px] font-semibold whitespace-nowrap transition-colors select-none disabled:cursor-not-allowed disabled:opacity-55;
+    @apply inline-flex h-11 items-center justify-center gap-2 rounded-[10px] px-4 text-[15px] font-semibold whitespace-nowrap transition-colors select-none disabled:cursor-not-allowed disabled:opacity-55;
   }
   .btn-sm {
-    @apply h-8 gap-1.5 px-2.5 text-sm;
+    @apply h-9 gap-1.5 rounded-lg px-3 text-sm;
   }
   .btn-icon {
-    @apply h-8 w-8 px-0;
+    @apply h-9 w-9 px-0;
   }
   .btn-primary {
-    @apply bg-ink-900 text-white hover:bg-ink-800;
+    @apply bg-brand-900 text-white hover:bg-brand-800;
   }
   .btn-secondary {
     @apply border border-concrete-300 bg-white text-ink-900 hover:border-ink-300 hover:bg-concrete-50;
@@ -117,7 +159,7 @@
     @apply bg-bad-600 text-white hover:bg-bad-700;
   }
   .btn-scan {
-    @apply bg-hazard-500 text-ink-950 hover:bg-hazard-300;
+    @apply bg-hazard-500 font-bold text-ink-950 hover:bg-hazard-300;
   }
 
   /* Form */
@@ -131,7 +173,7 @@
     @apply mt-1.5 text-[13px] font-medium text-bad-600;
   }
   .input {
-    @apply block h-10 w-full rounded-md border border-concrete-300 bg-white px-3 text-[15px] text-ink-900 transition-colors placeholder:text-ink-400 hover:border-ink-300 focus:border-in-600 focus:ring-2 focus:ring-in-600/20 focus:outline-none disabled:bg-concrete-100 disabled:text-ink-500;
+    @apply block h-11 w-full rounded-[10px] border border-concrete-300 bg-white px-3.5 text-[15px] text-ink-900 transition-colors placeholder:text-ink-400 hover:border-ink-300 focus:border-brand-900 focus:ring-[3px] focus:ring-brand-100 focus:outline-none disabled:bg-concrete-100 disabled:text-ink-500;
   }
   textarea.input {
     @apply h-auto py-2 leading-relaxed;
@@ -139,7 +181,7 @@
   select.input {
     appearance: none;
     padding-right: 2.25rem;
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%2361768b' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' fill='none' stroke='%234b5d56' stroke-width='2' stroke-linecap='round' viewBox='0 0 24 24'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
     background-repeat: no-repeat;
     background-position: right 0.7rem center;
   }
@@ -147,12 +189,12 @@
     @apply border-bad-600 focus:border-bad-600 focus:ring-bad-600/20;
   }
   .check {
-    @apply size-4 rounded border-concrete-300 accent-ink-900;
+    @apply size-[18px] rounded border-concrete-300 accent-brand-900;
   }
 
   /* Badge status: radius kecil, terasa seperti label/tag gudang */
   .badge {
-    @apply inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[13px] leading-5 font-semibold whitespace-nowrap;
+    @apply inline-flex items-center gap-1 rounded-md px-2 py-0.5 text-[13px] leading-5 font-semibold whitespace-nowrap;
   }
   .badge-in { @apply bg-in-50 text-in-700; }
   .badge-out { @apply bg-out-50 text-out-700; }
@@ -161,19 +203,25 @@
   .badge-bad { @apply bg-bad-50 text-bad-700; }
   .badge-neutral { @apply bg-concrete-100 text-ink-700; }
   .badge-strong { @apply bg-concrete-200 text-ink-900; }
-  .badge-dark { @apply bg-ink-900 text-white; }
+  .badge-dark { @apply bg-brand-900 text-white; }
   .badge-outline { @apply border border-ink-300 bg-white text-ink-800; }
-  .badge-pending { @apply bg-hazard-300/40 text-warn-700; }
+  .badge-pending { @apply bg-hazard-500 text-ink-950; }
 
   /* Tabel */
   .tbl {
     @apply w-full border-collapse text-left text-[15px];
   }
   .tbl thead th {
-    @apply border-b border-concrete-200 bg-concrete-50 px-4 py-2.5 text-[13px] font-semibold whitespace-nowrap text-ink-500;
+    @apply border-b border-concrete-100 bg-concrete-50 px-4 py-2.5 text-[13px] font-semibold whitespace-nowrap text-ink-500;
+  }
+  .tbl thead th:first-child, .tbl tbody td:first-child {
+    @apply pl-[22px];
+  }
+  .tbl thead th:last-child, .tbl tbody td:last-child {
+    @apply pr-[22px];
   }
   .tbl tbody td {
-    @apply border-b border-concrete-200 px-4 py-3 align-middle;
+    @apply border-b border-concrete-100 px-4 py-3 align-middle;
   }
   .tbl tbody tr:last-child td {
     @apply border-b-0;
@@ -182,7 +230,8 @@
     @apply bg-concrete-50;
   }
   .code {
-    @apply font-code text-[13px] tracking-tight text-ink-800;
+    @apply font-code text-[12px] text-ink-800;
+    font-stretch: 87.5%;
   }
   /* Kode di dalam tabel tidak pernah dipatah di tengah (SN-RTR-261021- / A7K2) */
   .tbl .code {
@@ -208,42 +257,37 @@
   /* Scrollbar sidebar tipis & menyatu dengan latar gelap */
   .sidebar-scroll {
     scrollbar-width: thin;
-    scrollbar-color: var(--color-ink-700) transparent;
+    scrollbar-color: var(--color-concrete-300) transparent;
   }
   .num {
     font-variant-numeric: tabular-nums;
   }
 
   /* Navigasi */
+  /* Menu samping terang (desain A): item aktif = kartu putih bergaris halus */
   .nav-link {
-    @apply relative flex items-center gap-3 rounded-md px-3 py-2 text-[15px] font-medium text-ink-300 transition-colors hover:bg-white/5 hover:text-white;
+    @apply flex min-h-10 items-center gap-2.5 rounded-[9px] px-2.5 text-[14px] font-medium text-ink-700 transition-colors hover:bg-white/70 hover:text-ink-900;
   }
   .nav-link[aria-current='page'] {
-    @apply bg-white/8 text-white;
+    @apply bg-white font-semibold text-brand-900 shadow-[0_1px_0_var(--color-concrete-300),inset_0_0_0_1px_var(--color-concrete-200)];
   }
-  .nav-link[aria-current='page']::before {
-    content: '';
-    position: absolute;
-    left: -12px;
-    top: 8px;
-    bottom: 8px;
-    width: 3px;
-    border-radius: 0 3px 3px 0;
-    background: var(--color-hazard-500);
+  .nav-group {
+    @apply mt-3.5 mb-1 px-2.5 text-[12px] font-semibold text-ink-500;
   }
 
   /* Modal */
   .modal-head {
-    @apply flex items-start justify-between gap-4 border-b border-concrete-200 px-5 py-4;
+    @apply flex items-start justify-between gap-4 border-b border-concrete-100 px-[22px] py-4;
   }
   .modal-title {
-    @apply font-display text-xl font-semibold leading-tight;
+    @apply font-display text-xl font-bold leading-tight;
+    font-stretch: 112%;
   }
   .modal-body {
-    @apply space-y-4 px-5 py-5;
+    @apply space-y-4 px-[22px] py-5;
   }
   .modal-foot {
-    @apply flex flex-col-reverse gap-2 border-t border-concrete-200 bg-concrete-50 px-5 py-3.5 sm:flex-row sm:justify-end;
+    @apply flex flex-col-reverse gap-2 border-t border-concrete-100 bg-concrete-50 px-[22px] py-3.5 sm:flex-row sm:justify-end;
   }
 
   /* Status UI */
@@ -256,7 +300,11 @@
 
   /* Pita hazard: dipakai di stasiun scan dan verifikasi 2 langkah. Satu-satunya elemen dekoratif yang "berani". */
   .hazard-edge {
-    background-image: repeating-linear-gradient(-45deg, var(--color-hazard-500) 0 9px, var(--color-ink-900) 9px 18px);
+    background-image: repeating-linear-gradient(-45deg, var(--color-hazard-500) 0 9px, var(--color-ink-950) 9px 18px);
+  }
+  /* Ikon status bulat di daftar "Perlu tindakan" & kartu ringkas */
+  .status-tile {
+    @apply grid size-11 shrink-0 place-items-center rounded-xl;
   }
 
   /* Garis "laser" di bawah kolom scan, menandakan kolom siap menerima input scanner */
@@ -285,6 +333,11 @@
   .scan-field:focus-within .scan-laser {
     opacity: 1;
   }
+  /* Garis bidik kamera bergerak naik-turun di dalam bingkai */
+  .cam-laser {
+    top: 12%;
+    animation: cam-sweep 1.8s ease-in-out infinite alternate;
+  }
 
   .toast-in {
     animation: toast-in 0.22s ease-out;
@@ -292,6 +345,37 @@
   .row-fresh {
     animation: row-fresh 2.4s ease-out;
   }
+
+ .id-card-preview {
+  box-sizing: border-box;
+  width: 240px;
+  min-width: 240px;
+  max-width: 240px;
+  height: 151px;
+  flex: 0 0 240px;
+  overflow: hidden;
+}
+
+@media print {
+  .id-card-preview {
+    width: 85.6mm;
+    min-width: 85.6mm;
+    max-width: 85.6mm;
+    height: 54mm;
+    flex: 0 0 85.6mm;
+  }
+}
+
+.id-card-preview__photo {
+  display: block;
+  width: 48px;
+  min-width: 48px;
+  max-width: 48px;
+  height: 48px;
+  min-height: 48px;
+  max-height: 48px;
+  object-fit: cover;
+}
 }
 
 @keyframes laser-sweep {
@@ -395,6 +479,10 @@
     justify-self: start;
     max-width: 100%;
   }
+  /* Isi yang perlu selebar kolom (mis. batang posisi stok) */
+  .tbl-stack tbody td > [data-stretch] {
+    justify-self: stretch;
+  }
   /* Sel tanpa label (mis. aksi): isi selebar kartu */
   .tbl-stack tbody td[data-label=''] {
     grid-template-columns: minmax(0, 1fr);
@@ -421,4 +509,12 @@
   .table-scroll {
     max-height: none;
   }
+}
+
+@keyframes cam-sweep {
+  from { top: 12%; }
+  to { top: 88%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cam-laser { animation: none; top: 50%; }
 }

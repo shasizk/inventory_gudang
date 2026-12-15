@@ -33,4 +33,6 @@ Route::middleware('auth')->group(function () {
     Route::put('/profile/password', [ProfileController::class, 'password'])->name('profile.password');
     Route::post('/profile/photo', [ProfileController::class, 'photo'])->name('profile.photo');
     Route::delete('/profile/photo', [ProfileController::class, 'removePhoto'])->name('profile.photo.remove');
+    Route::post('/user-management/akun/{user}/resend-otp', [OtpController::class, 'resendUser'])
+    ->name('users.otp.resend');
 });

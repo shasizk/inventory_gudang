@@ -25,7 +25,7 @@
 ])
 @php
     $isEmpty = $empty ?? ($rows === null ? false : (is_countable($rows) ? count($rows) === 0 : $rows->isEmpty()));
-    $filtered = collect(request()->except(['page', 'cursor', 'as']))->filter(fn ($v) => filled($v))->isNotEmpty();
+    $filtered = collect(request()->except(['page', 'cursor', 'as', 'scan', 'mode']))->filter(fn ($v) => filled($v))->isNotEmpty();
     $paginates = $rows instanceof \Illuminate\Contracts\Pagination\Paginator
         || $rows instanceof \Illuminate\Contracts\Pagination\CursorPaginator;
     $total = $rows instanceof \Illuminate\Contracts\Pagination\LengthAwarePaginator ? $rows->total() : null;
@@ -37,7 +37,7 @@
                  $el.querySelectorAll('tbody tr:not(.is-empty)').forEach((tr) => [...tr.children].forEach((td, i) => { if (!td.hasAttribute('data-label')) td.dataset.label = heads[i] ?? '' }))"
      @endif>
     @isset($toolbar)
-        <div class="border-b border-concrete-200 px-4 py-3">{{ $toolbar }}</div>
+        <div class="border-b border-concrete-100 px-[22px] py-3.5">{{ $toolbar }}</div>
     @endisset
 
     <div class="relative">
@@ -76,7 +76,7 @@
     </div>
 
     @if (($paginates && $rows->hasPages()) || $total !== null || isset($footer))
-        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-concrete-200 px-4 py-3 text-sm text-ink-500"
+        <div class="flex flex-wrap items-center justify-between gap-3 border-t border-concrete-100 px-[22px] py-3 text-sm text-ink-500"
              x-on:click="$event.target.closest('a[href]') && !$event.ctrlKey && !$event.metaKey && !$event.shiftKey && $event.button === 0 && (loading = true)">
             <div>
                 @isset($footer){{ $footer }}@endisset

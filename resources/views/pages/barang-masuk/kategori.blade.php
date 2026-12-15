@@ -1,7 +1,7 @@
 {{-- $categories : koleksi/paginator {id, code, name, description, items_count} --}}
 @extends('layouts.app')
 @section('title', 'Kategori barang')
-@section('section', 'Barang masuk')
+@section('section', 'Gudang')
 
 @section('content')
     @php

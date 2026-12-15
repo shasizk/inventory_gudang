@@ -74,7 +74,7 @@
 
             <p class="text-center text-sm text-ink-500">
                 Belum punya akun?
-                <a href="{{ route('register') }}" class="font-semibold text-in-600 hover:underline">Daftar sekarang</a>
+                <a href="{{ route('register') }}" class="font-semibold text-brand-900 underline underline-offset-2 hover:text-brand-700">Daftar sekarang</a>
             </p>
             <p class="text-center text-[13px] text-ink-500">Lupa kata sandi? Hubungi Admin gudang untuk mengatur ulang.</p>
         </form>

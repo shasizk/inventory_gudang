@@ -20,6 +20,7 @@ class DoorLogController extends Controller
         return view('pages.history.door', [
             'logs' => $logs,
             'latestLogId' => (int) (DoorLog::max('id') ?? 0),
+            'summary' => $this->summary($request),
         ]);
     }
 
@@ -50,6 +51,7 @@ class DoorLogController extends Controller
             'html' => $html,
             'latest_id' => $latestId,
             'updated_after' => now()->format('Y-m-d H:i:s'),
+            'summary' => $this->summary($request),
         ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
     }
 
@@ -82,4 +84,24 @@ class DoorLogController extends Controller
 
         return $query;
     }
+
+private function summary(Request $request): array
+{
+    $counts = $this->filteredLogs($request)
+        ->selectRaw(
+            'SUM(CASE WHEN direction = ? AND result = ? THEN 1 ELSE 0 END) AS entered,
+             SUM(CASE WHEN direction = ? AND result = ? THEN 1 ELSE 0 END) AS exited,
+             SUM(CASE WHEN result = ? AND (method IS NULL OR method <> ?) THEN 1 ELSE 0 END) AS denied,
+             SUM(CASE WHEN method = ? THEN 1 ELSE 0 END) AS forced',
+            ['in', 'granted', 'out', 'granted', 'denied', 'alarm', 'alarm']
+        )
+        ->first();
+
+    return [
+        'in' => (int) ($counts->entered ?? 0),
+        'out' => (int) ($counts->exited ?? 0),
+        'denied' => (int) ($counts->denied ?? 0),
+        'forced' => (int) ($counts->forced ?? 0),
+    ];
+}
 }

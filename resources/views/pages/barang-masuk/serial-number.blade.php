@@ -4,7 +4,7 @@
 --}}
 @extends('layouts.app')
 @section('title', 'Serial number')
-@section('section', 'Barang masuk')
+@section('section', 'Gudang')
 
 @section('content')
     @php
@@ -24,7 +24,7 @@
 
     {{-- Muncul sekali setelah simpan: unduh PDF label untuk unit yang baru dibuat --}}
     @if (session('label_ids'))
-        <div class="panel mb-4 flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+        <div class="panel mb-5 flex flex-wrap items-center justify-between gap-3 px-[22px] py-3.5 ring-2 ring-hazard-500">
             <p class="text-sm"><strong>{{ count(session('label_ids')) }} label QR</strong> siap dicetak. Tempel di barang sebelum disimpan di gudang.</p>
             <x-button icon="download" :href="route('serial.label', ['ids' => session('label_ids')])">Unduh PDF label</x-button>
         </div>
@@ -53,10 +53,8 @@
         </x-slot:toolbar>
         <x-slot:head>
             <tr>
-                <th>No. SN</th>
                 <th>Serial number</th>
                 <th>Barang</th>
-                <th>Kategori</th>
                 <th>Sumber</th>
                 <th>Status</th>
                 <th>Dibuat</th>
@@ -66,10 +64,18 @@
 
         @foreach ($serials as $sn)
             <tr>
-                <td><x-cell.code :value="$sn->sn_no" /></td>
-                <td><x-cell.code :value="$sn->serial" /></td>
-                <td><x-cell.text :value="$sn->item_name" max="30ch" strong /></td>
-                <td><x-cell.text :value="$sn->category?->name ?? '-'" max="20ch" class="text-ink-500" /></td>
+                <td>
+                    <div class="min-w-0">
+                        <x-cell.code :value="$sn->serial" />
+                        <span class="block text-[13px] text-ink-500">No. {{ $sn->sn_no }}</span>
+                    </div>
+                </td>
+                <td>
+                    <div class="min-w-0">
+                        <x-cell.text :value="$sn->item_name" max="32ch" strong />
+                        <span class="block text-[13px] text-ink-500">{{ $sn->category?->name ?? '-' }}</span>
+                    </div>
+                </td>
                 <td><x-status-badge status="neutral">{{ $sn->source === 'sistem' ? 'Generate sistem' : 'Bawaan pabrik' }}</x-status-badge></td>
                 <td>
                     @if ($sn->status === 'gudang')
@@ -81,7 +87,7 @@
                 <td class="text-ink-500"><x-cell.datetime :value="$sn->created_at" date-only /></td>
                 <td>
                     <div class="flex justify-end gap-1">
-                        <x-button variant="ghost" size="sm" icon="download" :href="route('serial.label', ['ids' => [$sn->id]])">Label PDF</x-button>
+                        <x-button variant="secondary" size="sm" icon="download" :href="route('serial.label', ['ids' => [$sn->id]])">Label PDF</x-button>
                         @if ($canManage)
                             <button type="button" class="btn btn-ghost btn-icon hover:bg-bad-50! hover:text-bad-700!" aria-label="Hapus {{ $sn->serial }}"
                                     x-on:click="$dispatch('confirm-delete', { url: @js(route('serial.destroy', $sn->id)), label: @js($sn->serial), note: @js($sn->status === 'keluar' ? 'Unit ini sudah keluar gudang dan tidak bisa dihapus.' : null) })">

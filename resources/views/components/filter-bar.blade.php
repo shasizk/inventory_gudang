@@ -6,9 +6,9 @@
 --}}
 @props(['placeholder' => 'Cari data', 'action' => null, 'search' => true])
 @php
-    $active = collect(request()->except(['page', 'as']))->filter(fn ($v) => filled($v))->isNotEmpty();
+    $active = collect(request()->except(['page', 'as', 'scan', 'mode']))->filter(fn ($v) => filled($v))->isNotEmpty();
     // Jumlah filter tambahan yang sedang aktif (selain kata kunci), ditampilkan di tombol Filter versi HP
-    $extraCount = collect(request()->except(['page', 'as', 'q', 'cursor']))->filter(fn ($v) => filled($v))->count();
+    $extraCount = collect(request()->except(['page', 'as', 'q', 'cursor', 'scan', 'mode']))->filter(fn ($v) => filled($v))->count();
     $hasExtra = $slot->isNotEmpty();
 @endphp
 <form method="GET" action="{{ $action ?? url()->current() }}" x-data="{ open: false }" x-on:submit="$dispatch('table-loading', true)"

@@ -31,6 +31,10 @@ export default ({ endpoint, after = 0, updatedAfter, interval = 2000, enabled = 
             const data = await request(url.toString(), { timeout: 8000, cache: 'no-store' });
             this.after = Math.max(this.after, Number(data?.latest_id) || 0);
             if (data?.updated_after) this.updatedAfter = data.updated_after;
+            for (const [key, value] of Object.entries(data?.today_summary ?? {})) {
+                const element = this.$root.querySelector(`[data-door-summary="${key}"]`);
+                if (element) element.textContent = String(value);
+            }
             if (!data?.html) return;
 
             const template = document.createElement('template');

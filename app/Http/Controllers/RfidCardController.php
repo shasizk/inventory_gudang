@@ -13,26 +13,52 @@ class RfidCardController extends Controller
      * Menampilkan daftar kartu RFID di halaman User Management -> Kartu.
      */
     public function index(Request $request): View
-    {
-        $query = RfidCard::query();
+{
+    $filter = strtolower((string) $request->input('filter', 'all'));
+    $allowedFilters = ['all', 'blocked', 'owner', 'admin', 'teknisi', 'noc'];
 
-        // Filter pencarian UID atau Nama
-        if ($search = $request->input('search')) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'like', "%{$search}%")
-                    ->orWhere('uid', 'like', "%{$search}%");
-            });
-        }
-
-        // Filter Peran / Role
-        if ($role = $request->input('role')) {
-            $query->where('role', $role);
-        }
-
-        $cards = $query->orderBy('name', 'asc')->get();
-
-        return view('pages.users.cards', compact('cards'));
+    if (! in_array($filter, $allowedFilters, true)) {
+        $filter = 'all';
     }
+
+    $roleCounts = RfidCard::query()
+        ->selectRaw('LOWER(role) as role, COUNT(*) as aggregate')
+        ->groupByRaw('LOWER(role)')
+        ->pluck('aggregate', 'role')
+        ->all();
+
+    $roleCounts = array_replace([
+        'owner' => 0,
+        'admin' => 0,
+        'teknisi' => 0,
+        'noc' => 0,
+    ], $roleCounts);
+
+    $cardCounts = [
+        'all' => RfidCard::query()->count(),
+        'blocked' => RfidCard::query()->where('active', false)->count(),
+    ];
+
+    $search = trim((string) ($request->input('q') ?: $request->input('search', '')));
+    $query = RfidCard::query();
+
+    if ($search !== '') {
+        $query->where(function ($q) use ($search) {
+            $q->where('name', 'like', "%{$search}%")
+                ->orWhere('uid', 'like', "%{$search}%");
+        });
+    }
+
+    if ($filter === 'blocked') {
+        $query->where('active', false);
+    } elseif ($filter !== 'all') {
+        $query->whereRaw('LOWER(role) = ?', [$filter]);
+    }
+
+    $cards = $query->orderBy('name')->get();
+
+    return view('pages.users.cards', compact('cards', 'filter', 'cardCounts', 'roleCounts'));
+}
 
     /**
      * Mendaftarkan kartu baru dari modal web.

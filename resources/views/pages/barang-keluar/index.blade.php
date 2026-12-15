@@ -1,10 +1,11 @@
 {{--
-    $outgoing : {id, at, item_name, serial, category, qty, stock_after, user, role, source ('scanner'|'manual')}
+    $outgoing : {id, at, item_name, serial, category, qty, stock_after, user, role, source ('scanner'|'camera'|'manual')}
     Scan keluar hanya untuk akun selain Owner (Admin, Teknisi, NOC).
+    Scan: POST ajax.barang.keluar.scan {code, qty, source}; nama & sisa stok sebelum konfirmasi kamera: GET ajax.barang.lookup?code=
 --}}
 @extends('layouts.app')
 @section('title', 'Barang keluar')
-@section('section', 'Barang keluar')
+@section('section', 'Gudang')
 
 @section('content')
     @php
@@ -13,19 +14,19 @@
         $outgoing ??= collect();
     @endphp
     <x-dev-missing :vars="$__missing" />
-    <x-page-header title="Barang keluar" description="Barang yang keluar dari hasil scan Admin, Teknisi, dan NOC." />
+    <x-page-header title="Barang keluar" description="Setiap scan tercatat atas nama akun Anda dan langsung memotong stok." />
 
     @unless ($isOwner)
         {{-- Setelah scan sukses, muat ulang tabel agar baris baru terlihat (ganti dengan fetch partial bila diinginkan) --}}
         <div x-data="{ pending: false }" x-on:scan-result.window="$event.detail.mode === 'out' && (pending = true)">
-            <x-scan-station mode="out" :endpoint="route('ajax.barang.keluar.scan')" class="mb-6" />
-            <div x-show="pending" x-cloak class="-mt-3 mb-6 flex flex-wrap items-center justify-between gap-3 rounded-md border border-concrete-300 bg-white px-4 py-2.5 text-sm">
+            <x-scan-station mode="out" :endpoint="route('ajax.barang.keluar.scan')" :lookup="route('ajax.barang.lookup')" class="mb-5" />
+            <div x-show="pending" x-cloak class="-mt-2 mb-5 flex flex-wrap items-center justify-between gap-3 rounded-[10px] bg-white px-4 py-2.5 text-sm shadow-[0_1px_0_var(--color-concrete-300)]">
                 <span>Ada barang keluar baru yang belum tampil di tabel.</span>
                 <button type="button" class="btn btn-secondary btn-sm" x-on:click="$dispatch('table-loading', true); location.reload()"><x-icon name="refresh" :size="16" /> Muat ulang tabel</button>
             </div>
         </div>
     @else
-        <div class="mb-6 flex items-start gap-3 rounded-[10px] border border-in-600/25 bg-in-50 px-4 py-3.5 text-in-700" role="note">
+        <div class="mb-5 flex items-start gap-3 rounded-[14px] bg-in-50 px-[22px] py-4 text-in-700" role="note">
             <x-icon name="info" class="mt-0.5" />
             <p class="text-[15px]"><span class="font-semibold">Akun Owner mencatat barang masuk.</span> Scan barang keluar dilakukan oleh akun Admin, Teknisi, atau NOC, lalu tercatat di tabel ini.</p>
         </div>
@@ -70,8 +71,10 @@
                     </span>
                 </td>
                 <td><x-cell.person :name="$row->user" :role="$row->role" /></td>
-                <td class="whitespace-nowrap text-ink-500">{{ ($row->source ?? null) === 'scanner' ? 'Scanner' : 'Ketik manual' }}</td>
+                <td class="whitespace-nowrap text-ink-500">{{ ['scanner' => 'Scanner', 'camera' => 'Kamera'][$row->source ?? ''] ?? 'Ketik manual' }}</td>
             </tr>
         @endforeach
     </x-table>
+
+   
 @endsection

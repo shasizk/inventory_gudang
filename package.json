@@ -16,8 +16,12 @@
     },
     "dependencies": {
         "@alpinejs/focus": "^3.17.5",
+        "@mediapipe/face_detection": "0.4.1646425229",
+        "@zxing/browser": "^0.2.1",
+        "@zxing/library": "^0.23.0",
         "alpinejs": "^3.17.5",
         "chart.js": "^4.5.1",
-        "jsbarcode": "^3.12.3"
+        "jsbarcode": "^3.12.3",
+        "qrcode": "^1.5.4"
     }
 }

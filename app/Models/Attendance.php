@@ -12,8 +12,12 @@ class Attendance extends Model
         'attendance_date',
         'check_in_at',
         'check_in_photo',
+        'check_in_latitude',
+        'check_in_longitude',
         'check_out_at',
         'check_out_photo',
+        'check_out_latitude',
+        'check_out_longitude',
     ];
 
     protected function casts(): array

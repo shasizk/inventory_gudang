@@ -39,27 +39,20 @@ function doorStatus() {
     const opened = adminTaps && t >= 32 && t < 40;
     return {
         server_time: iso(),
+        // Sama dengan backend: satu pintu (gudang), verifikasi langkah 2 oleh Admin
         doors: [
             {
                 id: 'gudang',
                 name: 'Pintu gudang',
                 short: 'Gudang',
-                online: true,
-                locked: true,
-                last_seen: iso(2000),
-                last_event: 'Dewi Lestari (Owner) masuk dengan kartu RFID pukul 09.12',
-                pending: null,
-            },
-            {
-                id: 'ict',
-                name: 'Ruang ICT',
-                short: 'ICT',
                 online: !offline,
                 locked: !opened,
+                door_open: opened ? t >= 34 : false,
+                forced_open: null,
                 last_seen: offline ? iso(48000) : iso(1500),
                 last_event: opened
-                    ? 'Pintu dibuka: Rizky Pratama (Teknisi) didampingi Andi Saputra (Admin)'
-                    : 'Fajar Nugroho (NOC) keluar pukul 08.47',
+                    ? 'Pintu dibuka: Rizky Pratama (Teknisi) diverifikasi Andi Saputra (Admin)'
+                    : 'Dewi Lestari (Owner) masuk dengan kartu RFID pukul 09.12',
                 pending: pending
                     ? { step: 2, technician: 'Rizky Pratama', role: 'Teknisi', expires_in: Math.max(0, Math.round(45 - t)), timeout: 30 }
                     : null,
@@ -104,7 +97,7 @@ function activity(url) {
 
 /* ---------- Grafik sirkulasi ---------- */
 function circulation(url) {
-    const days = url.searchParams.get('range') === '30d' ? 30 : 7;
+    const days = { '7d': 7, '14d': 14, '30d': 30 }[url.searchParams.get('range')] ?? 7;
     const labels = [];
     const incoming = [];
     const outgoing = [];

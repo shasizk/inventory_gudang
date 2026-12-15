@@ -13,7 +13,7 @@
         $logs ??= collect();
     @endphp
     <x-dev-missing :vars="$__missing" />
-    <x-page-header title="Riwayat IN/OUT pintu" description="Semua tap kartu di pintu gudang dan ruang ICT, termasuk yang ditolak." />
+    <x-page-header title="Riwayat Pintu" description="Semua tap kartu di pintu gudang dan ruang ICT, termasuk yang ditolak." />
 
     <div
         x-data="doorHistory({
@@ -26,6 +26,53 @@
     <p class="mb-3 text-xs text-ink-500" aria-live="polite">
         Pembaruan otomatis setiap 2 detik{{ (int) request('page', 1) === 1 ? '.' : ' tersedia di halaman pertama.' }}
     </p>
+   
+<section
+    aria-label="Ringkasan akses pintu hari ini"
+    class="mb-5 grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-4"
+>
+    <article class="flex min-h-[72px] flex-col justify-center rounded-xl border border-concrete-200 bg-white px-4 py-2.5">
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-500">
+            <x-icon name="arrow-in" :size="14" class="text-ink-400" />
+            Masuk hari ini
+        </p>
+        <p data-door-summary="in" class="num mt-1 text-[26px] leading-none font-bold text-in-600">
+            {{ $summary['in'] }}
+        </p>
+    </article>
+
+    <article class="flex min-h-[72px] flex-col justify-center rounded-xl border border-concrete-200 bg-white px-4 py-2.5">
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-500">
+            <x-icon name="arrow-out" :size="14" class="text-ink-400" />
+            Keluar hari ini
+        </p>
+        <p data-door-summary="out" class="num mt-1 text-[26px] leading-none font-bold text-out-600">
+            {{ $summary['out'] }}
+        </p>
+    </article>
+
+    <article class="flex min-h-[72px] flex-col justify-center rounded-xl border border-concrete-200 bg-white px-4 py-2.5">
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-500">
+            <x-icon name="x" :size="14" class="text-ink-400" />
+            Ditolak
+        </p>
+        <p data-door-summary="denied" class="num mt-1 text-[26px] leading-none font-bold text-bad-600">
+            {{ $summary['denied'] }}
+        </p>
+    </article>
+
+    <article class="flex min-h-[72px] flex-col justify-center rounded-xl border border-concrete-200 bg-white px-4 py-2.5">
+        <p class="flex items-center gap-2 text-xs font-medium text-ink-500">
+            <x-icon name="alert" :size="14" class="text-ink-400" />
+            Dibuka paksa
+        </p>
+        <p data-door-summary="forced" class="num mt-1 text-[26px] leading-none font-bold text-bad-600">
+            {{ $summary['forced'] }}
+        </p>
+    </article>
+</section>
+
+
     <x-table :rows="$logs" caption="Riwayat akses pintu" scroll empty-icon="door"
              empty-title="Belum ada riwayat akses" empty-text="Setiap tap kartu RFID di pintu akan tercatat di sini.">
         <x-slot:toolbar>

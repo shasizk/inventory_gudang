@@ -72,7 +72,7 @@
             <form method="POST" action="{{ route('otp.resend') }}" class="mt-5 text-center text-sm text-ink-500" x-on:submit="resending = true">
                 @csrf
                 Belum menerima kode?
-                <button type="submit" class="font-semibold text-in-600 hover:underline disabled:cursor-not-allowed disabled:text-ink-400 disabled:no-underline"
+                <button type="submit" class="font-semibold text-brand-900 underline underline-offset-2 hover:text-brand-700 disabled:cursor-not-allowed disabled:text-ink-400 disabled:no-underline"
                         x-bind:disabled="wait > 0 || resending">
                     <span x-show="wait <= 0">Kirim ulang</span>
                     <span x-show="wait > 0" x-cloak>Kirim ulang dalam <span class="num" x-text="wait"></span> dtk</span>

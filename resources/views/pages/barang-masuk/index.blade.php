@@ -6,7 +6,7 @@
 --}}
 @extends('layouts.app')
 @section('title', 'Barang masuk')
-@section('section', 'Barang masuk')
+@section('section', 'Gudang')
 
 @section('content')
     @php
@@ -17,7 +17,7 @@
         $suppliers ??= [];
     @endphp
     <x-dev-missing :vars="$__missing" />
-    <x-page-header title="Barang masuk" description="Penerimaan barang ke gudang. Hanya akun Owner yang dapat mencatat.">
+    <x-page-header title="Barang masuk" description="Penerimaan barang ke gudang. Scan atau ketik kode, data barang yang sudah dikenal terisi otomatis. Hanya akun Owner yang dapat mencatat.">
         @if ($isOwner)
             <x-slot:actions>
                 <x-button variant="secondary" icon="plus" x-on:click="$dispatch('open-modal', { name: 'barang-masuk-form', mode: 'create' })">Input manual</x-button>
@@ -28,10 +28,10 @@
     @if ($isOwner)
         {{-- Hasil scan Owner membuka form dengan data terisi --}}
         <div x-data x-on:scan-result.window="$event.detail.mode === 'in' && $dispatch('open-modal', { name: 'barang-masuk-form', mode: 'create', data: $event.detail.prefill })">
-            <x-scan-station mode="in" :endpoint="route('ajax.barang.lookup')" class="mb-6" />
+            <x-scan-station mode="in" :endpoint="route('ajax.barang.lookup')" class="mb-5" />
         </div>
     @else
-        <div class="mb-6 flex items-start gap-3 rounded-[10px] border border-in-600/25 bg-in-50 px-4 py-3.5 text-in-700" role="note">
+        <div class="mb-5 flex items-start gap-3 rounded-[14px] bg-in-50 px-[22px] py-4 text-in-700" role="note">
             <x-icon name="info" class="mt-0.5" />
             <div>
                 <p class="font-semibold">Akun Anda hanya dapat melihat data barang masuk</p>
