@@ -72,6 +72,11 @@
                         </div>
                     </div>
 
+                    <p x-show="mode === 'in' && input === 'kamera' && state === 'warning'"
+                       x-cloak x-text="message" role="status"
+                       class="absolute inset-x-3 bottom-3 rounded-lg bg-amber-950/85 px-3 py-2 text-center text-sm font-medium text-white">
+                    </p>
+
                     <x-scan-candidate :mode="$mode" class="absolute inset-x-3 bottom-3" />
                 </div>
 

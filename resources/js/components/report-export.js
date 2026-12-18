@@ -1,4 +1,4 @@
-import { isDemo, notifySessionExpired, sleep } from '../lib/util';
+import { notifySessionExpired } from '../lib/util';
 
 /**
  * Konfigurasi & unduh laporan PDF / Excel.
@@ -9,25 +9,28 @@ export default ({ endpoint, form = 'report-filters' } = {}) => ({
     format: 'pdf',
     orientation: 'landscape',
     paper: 'a4',
-    sections: ['stok', 'mutasi', 'absensi', 'akses'],
     signature: true,
     exporting: null,
 
     params(format) {
-        const params = new URLSearchParams(new FormData(document.getElementById(form) ?? undefined));
+        const formData = new FormData(document.getElementById(form));
+        const params = new URLSearchParams(formData);
         params.set('format', format);
         if (format === 'pdf') {
             params.set('orientation', this.orientation);
             params.set('paper', this.paper);
             params.set('signature', this.signature ? 1 : 0);
         }
-        this.sections.forEach((s) => params.append('sections[]', s));
         return params;
     },
 
     async download(format) {
-        if (!this.sections.length || this.exporting) return;
-        const fd = new FormData(document.getElementById(form) ?? undefined);
+        if (this.exporting) return;
+        const fd = new FormData(document.getElementById(form));
+        if (!fd.getAll('sections[]').length) {
+            this.$store.toast.error('Pilih isi laporan', 'Pilih setidaknya satu bagian laporan sebelum mengunduh.');
+            return;
+        }
         if (fd.get('from') && fd.get('to') && fd.get('from') > fd.get('to')) {
             this.$store.toast.error('Periode tidak valid', 'Tanggal awal tidak boleh setelah tanggal akhir.');
             return;
@@ -35,11 +38,6 @@ export default ({ endpoint, form = 'report-filters' } = {}) => ({
         this.exporting = format;
         const url = `${endpoint}?${this.params(format)}`;
         try {
-            if (isDemo()) {
-                await sleep(900);
-                this.$store.toast.info('Mode demo: ekspor belum terhubung', `Backend akan menerima GET ${url.replace(location.origin, '')}`, 9000);
-                return;
-            }
             const controller = new AbortController();
             const timer = setTimeout(() => controller.abort(), 120_000); // laporan besar boleh lama, tapi tidak selamanya
             let res;
@@ -64,7 +62,7 @@ export default ({ endpoint, form = 'report-filters' } = {}) => ({
             const filename = disposition.match(/filename\*?=(?:UTF-8'')?"?([^";]+)/i)?.[1] ?? `laporan-gudang.${format === 'pdf' ? 'pdf' : 'xlsx'}`;
             const link = Object.assign(document.createElement('a'), { href: URL.createObjectURL(blob), download: decodeURIComponent(filename) });
             link.click();
-            URL.revokeObjectURL(link.href);
+            setTimeout(() => URL.revokeObjectURL(link.href), 1000);
             this.$store.toast.success('Laporan diunduh', filename);
         } catch (error) {
             this.$store.toast.error('Ekspor gagal', error.message);

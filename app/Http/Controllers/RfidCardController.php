@@ -72,6 +72,7 @@ class RfidCardController extends Controller
             'uid' => ['required', 'string', 'max:50', 'unique:rfid_cards,uid'],
             'name' => ['required', 'string', 'max:80'],
             'role' => ['required', 'string', 'in:owner,admin,teknisi,noc'],
+            'member_number' => ['required', 'string', 'max:30', 'unique:rfid_cards,member_number'],
             'active' => ['nullable'],
         ]);
 
@@ -117,5 +118,58 @@ class RfidCardController extends Controller
 
         return redirect()->route('cards.index')->with('success', "Kartu {$name} telah dihapus dari sistem.");
     }
+
+    public function reserveMemberNumber()
+    {
+        $user = auth()->user();
+        $by = \Illuminate\Support\Str::limit(
+            (string) ($user->username ?: $user->name),
+            20,
+            ''
+        );
+
+        return response()->json([
+            'member_number' => \App\Services\AutoNumber::next('anggota', $by),
+        ]);
+    }
+
+    public function lookupBarcode(Request $request)
+    {
+        $data = $request->validate([
+            'barcode' => ['required', 'string', 'max:180'],
+        ]);
+
+        $parts = explode('|', trim($data['barcode']), 2);
+
+        if (count($parts) !== 2) {
+            return response()->json(['message' => 'Nama tidak terdaftar.'], 422);
+        }
+
+        [$memberNumber, $barcodeName] = $parts;
+
+        $card = RfidCard::query()
+            ->where('member_number', trim($memberNumber))
+            ->where('active', true)
+            ->first();
+
+        $normalizeName = static fn (string $name): string => preg_replace(
+            '/[^A-Z0-9]/',
+            '',
+            strtoupper(\Illuminate\Support\Str::ascii(trim($name)))
+        ) ?? '';
+
+        if (! $card || $normalizeName($card->name) !== $normalizeName($barcodeName)) {
+            return response()->json(['message' => 'Nama tidak terdaftar.'], 422);
+        }
+
+        return response()->json([
+            'member' => [
+                'member_number' => $card->member_number,
+                'name' => $card->name,
+                'role' => $card->role,
+            ],
+        ]);
+    }
 }
+
 

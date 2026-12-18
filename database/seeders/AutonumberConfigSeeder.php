@@ -20,5 +20,16 @@ class AutonumberConfigSeeder extends Seeder
                 'create_time'  => now(),
             ]
         );
+
+        DB::table('__autonumber_config')->updateOrInsert(
+            ['form_id' => 'anggota'],
+            [
+                'format_auto' => 'AGT-%Y-###',
+                'number_digit' => 3,
+                'reset_by' => 'y',
+                'create_by' => 'seeder',
+                'create_time' => now(),
+            ]
+        );
     }
 }

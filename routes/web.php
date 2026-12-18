@@ -42,8 +42,12 @@ Route::middleware('auth')->group(function () {
         Route::delete('/{id}', 'destroy')->name('serial.destroy');
     });
 
-
+    Route::post('/ajax/rfid/member-number', [RfidCardController::class, 'reserveMemberNumber'])
+    ->name('ajax.rfid.member-number');
  
+    Route::post('/ajax/rfid/barcode-lookup', [RfidCardController::class, 'lookupBarcode'])
+    ->name('ajax.rfid.barcode-lookup'); 
+
     Route::view('/user-management/card-templates', 'pages.users.card-templates')
     ->name('card-templates.index');
 

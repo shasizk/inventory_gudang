@@ -23,6 +23,18 @@
         $overdueLoans = collect($overdueLoans ?? []);
         $loans ??= null;
         $stockSummary ??= null;
+        $stockItems = collect($stocks ?? []);
+        $amanStockItems = $stockItems->filter(
+            fn ($item) => (int) $item->stock > (int) $item->min_stock
+        )->values();
+        $menipisStockItems = $stockItems->filter(
+            fn ($item) =>
+                (int) $item->stock > 0
+                && (int) $item->stock <= (int) $item->min_stock
+        )->values();
+        $habisStockItems = $stockItems->filter(
+            fn ($item) => (int) $item->stock <= 0
+        )->values();
     @endphp
     <x-dev-missing :vars="$__missing" />
     @php
@@ -301,18 +313,50 @@
                             @endforeach
                         </div>
                     @endif
-                    <ul class="mt-4 space-y-1">
-                        @foreach ($parts as [$key, $label, $bg, $hint])
-                            <li>
-                                <a href="{{ route('stok.index', ['status' => $key]) }}" class="flex items-center gap-2.5 rounded-lg px-2 py-1.5 -mx-2 hover:bg-concrete-50">
-                                    <span class="size-2.5 rounded-full {{ $bg }}"></span>
-                                    <span class="font-medium">{{ $label }}</span>
-                                    <span class="text-sm text-ink-500">{{ $hint }}</span>
-                                    <span class="num ml-auto font-semibold">{{ $sum[$key] ?? 0 }}</span>
-                                </a>
-                            </li>
-                        @endforeach
-                    </ul>
+                    <ul class="mt-4 space-y-3">
+    @foreach ($parts as [$key, $label, $bg, $hint])
+        @php
+            $itemsForStatus = match ($key) {
+                'aman' => $amanStockItems,
+                'menipis' => $menipisStockItems,
+                'habis' => $habisStockItems,
+            };
+        @endphp
+
+        <li>
+            <a
+                href="{{ route('stok.index', ['status' => $key]) }}"
+                class="flex items-center gap-2.5 rounded-lg px-2 py-1.5 -mx-2 hover:bg-concrete-50">
+
+                <span class="size-2.5 rounded-full {{ $bg }}"></span>
+                <span class="font-medium">{{ $label }}</span>
+                <span class="text-sm text-ink-500">{{ $hint }}</span>
+                <span class="num ml-auto font-semibold">{{ $sum[$key] ?? 0 }}</span>
+            </a>
+
+            @if ($itemsForStatus->isNotEmpty())
+                <ul class="mt-1 ml-5 space-y-1 border-l border-concrete-200 pl-3">
+                                    @foreach ($itemsForStatus->take(5) as $item)
+                                        <li class="flex items-baseline justify-between gap-3 text-sm">
+                                            <span class="min-w-0 truncate text-ink-700">
+                                                {{ $item->name }}
+                                            </span>
+                                            <span class="num shrink-0 text-ink-500">
+                                                {{ (int) $item->stock }} {{ $item->unit ?? 'unit' }}
+                                            </span>
+                                        </li>
+                                    @endforeach
+
+                                    @if ($itemsForStatus->count() > 5)
+                                        <li class="text-xs text-ink-500">
+                                            +{{ $itemsForStatus->count() - 5 }} barang lainnya
+                                        </li>
+                                    @endif
+                                </ul>
+                            @endif
+                        </li>
+                    @endforeach
+                </ul>
                 </div>
             </section>
 

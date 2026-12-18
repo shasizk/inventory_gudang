@@ -1,269 +1,243 @@
-{{--
-    $categories : {id, name}
-    $report     : ['stok' => koleksi, 'mutasi' => koleksi, 'absensi' => koleksi, 'akses' => koleksi]
-                  (pratinjau, cukup 10–20 baris pertama per bagian; file ekspor berisi data lengkap)
-    Ekspor      : GET route('laporan.export') — parameter filter + format=pdf|xlsx, sections[]=...,
-                  dan khusus PDF: orientation, paper, signature (lihat docs/kontrak-payload.md)
-
-    Tata letak v1.3:
-    ┌ Filter periode & data ────────────────────────┬ Ekspor (sticky) ──────┐
-    ├ Pratinjau (tab + tabel scroll) ───────────────┤ format → isi → opsi   │
-    │                                               │ [ Unduh ] terlihat    │
-    └───────────────────────────────────────────────┴───────────────────────┘
---}}
 @extends('layouts.app')
-@section('title', 'Laporan & analisis')
-@section('section', 'Laporan & analisis')
+@section('title', 'Laporan')
+@section('section', 'Laporan')
 
 @section('content')
-@php
-// Pengaman: bila controller lupa mengirim variabel, halaman tetap tampil dengan data kosong (bukan error 500)
-$__missing = array_values(array_diff(['categories', 'report'], array_keys(get_defined_vars())));
-$categories ??= collect();
-$report ??= [];
-foreach (['stok', 'mutasi', 'absensi', 'akses'] as $__k) { $report[$__k] ??= collect(); }
-@endphp
-<x-dev-missing :vars="$__missing" />
-@php
-// Tanggal dari URL bisa diketik sembarangan (?from=abc): selalu divalidasi sebelum dipakai
-$safeDate = function ($v, $fallback) { try { return $v ? \Illuminate\Support\Carbon::parse($v)->toDateString() : $fallback; } catch (\Throwable) { return $fallback; } };
-$from = $safeDate(request('from'), now()->startOfMonth()->toDateString());
-$to = $safeDate(request('to'), now()->toDateString());
-$sections = [
-'stok' => 'Stok barang',
-'mutasi' => 'Mutasi barang',
-'absensi' => 'Absensi',
-'akses' => 'Log akses pintu',
-];
-$loc = app()->getLocale();
-$period = \Illuminate\Support\Carbon::parse($from)->locale($loc)->translatedFormat('d M Y') . ' sampai ' . \Illuminate\Support\Carbon::parse($to)->locale($loc)->translatedFormat('d M Y');
-@endphp
-
-<x-page-header title="Laporan" description="Atur periode, periksa pratinjau, lalu unduh sebagai PDF atau Excel." />
+<x-page-header title="Laporan" description="Ringkasan inventaris, peminjaman, absensi, dan akses pintu dari data tersimpan." />
 
 <x-role-gate :allow="['owner', 'admin']" title="Laporan khusus Owner dan Admin"
-    text="Laporan memuat data absensi dan akses pintu semua orang. Minta Admin atau Owner bila Anda membutuhkan salinannya.">
-
-
-
+    text="Laporan memuat data inventaris, absensi, dan akses pintu.">
     @php
-    $dashboard ??= [];
-    $summary = $dashboard['summary'] ?? [];
+        $from = $filters['from'];
+        $to = $filters['to'];
+        $categoryId = $filters['category'] ?? null;
+        $type = $filters['type'] ?? 'barang';
+        $summary = $dashboard['summary'];
+        $reportUrl = fn ($reportType) => route('laporan.index', array_filter([
+            'from' => $from,
+            'to' => $to,
+            'category' => $categoryId,
+            'type' => $reportType,
+        ], fn ($value) => $value !== null && $value !== ''));
     @endphp
 
     <div class="space-y-4">
-        <section class="panel grid gap-x-5 gap-y-3 p-4 md:grid-cols-[minmax(290px,0.85fr)_minmax(0,1.55fr)] md:items-start">
-            <div>
-                <p class="label mb-2">Tampilkan per</p>
-                <div
-                    x-data="{ periodType: 'range' }"
-                    class="grid grid-cols-[0.8fr_1.6fr_0.8fr_0.8fr] gap-1 rounded-lg bg-concrete-100 p-1">
-                    <button
-                        type="button"
-                        class="btn btn-sm min-w-0 whitespace-nowrap px-1.5"
-                        x-bind:class="periodType === 'daily' ? 'btn-primary' : 'btn-ghost'"
-                        x-bind:aria-pressed="periodType === 'daily'"
-                        x-on:click="periodType = 'daily'">Harian</button>
+        <nav class="flex flex-wrap gap-2" aria-label="Jenis laporan">
+            <a href="{{ $reportUrl('barang') }}"
+                @class(['btn', 'btn-primary' => $type !== 'pintu', 'btn-ghost' => $type === 'pintu'])>
+                Laporan Riwayat Barang
+            </a>
+            <a href="{{ $reportUrl('pintu') }}"
+                @class(['btn', 'btn-primary' => $type === 'pintu', 'btn-ghost' => $type !== 'pintu'])>
+                Laporan Riwayat Pintu
+            </a>
+            <a href="{{ route('history.barang') }}" class="btn btn-ghost">
+                Buka Daftar Riwayat Barang
+            </a>
+        </nav>
 
-                    <button
-                        type="button"
-                        class="btn btn-sm min-w-0 whitespace-nowrap px-1.5"
-                        x-bind:class="periodType === 'range' ? 'btn-primary' : 'btn-ghost'"
-                        x-bind:aria-pressed="periodType === 'range'"
-                        x-on:click="periodType = 'range'">Rentang tanggal</button>
-
-                    <button
-                        type="button"
-                        class="btn btn-sm min-w-0 whitespace-nowrap px-1.5"
-                        x-bind:class="periodType === 'monthly' ? 'btn-primary' : 'btn-ghost'"
-                        x-bind:aria-pressed="periodType === 'monthly'"
-                        x-on:click="periodType = 'monthly'">Bulanan</button>
-
-                    <button
-                        type="button"
-                        class="btn btn-sm min-w-0 whitespace-nowrap px-1.5"
-                        x-bind:class="periodType === 'yearly' ? 'btn-primary' : 'btn-ghost'"
-                        x-bind:aria-pressed="periodType === 'yearly'"
-                        x-on:click="periodType = 'yearly'">Tahunan</button>
-                </div>
-            </div>
-
-            <div>
-                <p class="label mb-2">Tanggal awal s.d. tanggal akhir</p>
-                <div class="flex flex-wrap items-center gap-2">
-                    <input type="date" value="2026-11-24" class="input w-[145px]" aria-label="Tanggal awal">
-                    <span class="text-ink-500">s.d.</span>
-                    <input type="date" value="2026-12-07" class="input w-[145px]" aria-label="Tanggal akhir">
-                    <div x-data="{ days: 14 }" class="flex items-center gap-1">
-                        @foreach ([7, 14, 30] as $duration)
-                        <button
-                            type="button"
-                            class="btn btn-ghost btn-sm"
-                            x-bind:class="days === {{ $duration }} ? 'bg-concrete-100' : ''"
-                            x-bind:aria-pressed="days === {{ $duration }}"
-                            x-on:click="days = {{ $duration }}">
-                            {{ $duration }} hari
-                        </button>
-                        @endforeach
-                    </div>
-                </div>
-            </div>
-
-            <div class="md:col-start-1">
-                <label for="report-category" class="label mb-2 block">Kategori</label>
-                <select id="report-category" class="input w-50">
-                    <option>Semua kategori</option>
+        <form id="report-filters" method="get" action="{{ route('laporan.index') }}"
+            class="panel grid gap-3 p-4 sm:grid-cols-2 lg:grid-cols-[1fr_1fr_1.2fr_auto] lg:items-end">
+            <input type="hidden" name="type" value="{{ $type }}">
+            <label class="block">
+                <span class="label mb-1 block">Tanggal awal</span>
+                <input type="date" name="from" value="{{ $from }}" class="input w-full">
+            </label>
+            <label class="block">
+                <span class="label mb-1 block">Tanggal akhir</span>
+                <input type="date" name="to" value="{{ $to }}" class="input w-full">
+            </label>
+            <label class="block">
+                <span class="label mb-1 block">Kategori barang</span>
+                <select name="category" class="input w-full">
+                    <option value="">Semua kategori</option>
                     @foreach ($categories as $category)
-                    <option>{{ $category->name }}</option>
+                        <option value="{{ $category->id }}" @selected((string) $categoryId === (string) $category->id)>
+                            {{ $category->name }}
+                        </option>
                     @endforeach
                 </select>
-            </div>
-        </section>
+            </label>
+            <button type="submit" class="btn btn-primary">Terapkan filter</button>
+        </form>
 
-        <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-            <article class="panel p-4">
-                <p class="flex items-center gap-1.5 text-sm text-ink-500">
-                    <span class="size-2 shrink-0 bg-blue-600"></span>
-                    Barang masuk
-                </p>
-                <p class="num mt-1 text-2xl font-bold text-blue-700">{{ $summary['incoming'] ?? 0 }}</p>
-                <p class="text-xs text-ink-500">unit, semua kategori</p>
-            </article>
+        @if ($type === 'pintu')
+            <section class="grid gap-3 sm:grid-cols-3">
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Log akses</p>
+                    <p class="num mt-1 text-2xl font-bold">{{ $summary['door_logs'] }}</p>
+                </article>
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Akses diizinkan</p>
+                    <p class="num mt-1 text-2xl font-bold text-emerald-700">
+                        {{ $report['akses']->where('result', 'granted')->count() }}
+                    </p>
+                </article>
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Akses ditolak</p>
+                    <p class="num mt-1 text-2xl font-bold text-red-600">
+                        {{ $report['akses']->where('result', 'denied')->count() }}
+                    </p>
+                </article>
+            </section>
 
-            <article class="panel p-4">
-                <p class="flex items-center gap-1.5 text-sm text-ink-500">
-                    <span class="size-2 shrink-0 bg-orange-600"></span>
-                    Barang keluar
-                </p>
-                <p class="num mt-1 text-2xl font-bold text-orange-600">{{ $summary['outgoing'] ?? 0 }}</p>
-                <p class="text-xs text-ink-500">periode terpilih</p>
-            </article>
-
-            <article class="panel p-4">
-                <p class="flex items-center gap-1.5 text-sm text-ink-500">
-                    <span class="size-2 shrink-0 bg-ink-900"></span>
-                    Selisih stok
-                </p>
-                <p class="num mt-1 text-2xl font-bold text-ink-900">
-                    +{{ $summary['difference'] ?? 0 }}
-                </p>
-                <p class="text-xs text-ink-500">stok bertambah</p>
-            </article>
-
-            <article class="panel p-4">
-                <p class="flex items-center gap-1.5 text-sm text-ink-500">
-                    <span class="size-2 shrink-0 bg-concrete-100"></span>
-                    Peminjaman alat
-                </p>
-                <p class="num mt-1 text-2xl font-bold text-ink-900">{{ $summary['loans'] ?? 0 }}</p>
-                <p class="text-xs text-ink-500">{{ $summary['pending_loans'] ?? 0 }} belum kembali</p>
-            </article>
-        </section>
-
-        <section class="panel p-4">
-            <div class="mb-4 flex flex-wrap items-center justify-between gap-3">
-                <h2 class="panel-title">Per hari, {{ $dashboard['period'] ?? '' }}</h2>
-                <div class="flex gap-4 text-xs text-ink-500">
-                    <span><span class="mr-1 inline-block size-2 rounded-sm bg-blue-600"></span>Masuk</span>
-                    <span><span class="mr-1 inline-block size-2 rounded-sm bg-orange-500"></span>Keluar</span>
-                </div>
-            </div>
-
-            <div class="grid grid-cols-14 gap-1 border-b border-concrete-200 pb-2"
-                role="img" aria-label="Grafik barang masuk dan barang keluar per hari">
-                @foreach (($dashboard['chart'] ?? []) as $point)
-                <div class="min-w-0 text-center">
-                    <div class="relative h-32">
-                        <div class="absolute inset-x-0 top-1/2 border-t border-ink-400"></div>
-
-                        <span class="absolute bottom-1/2 left-1/2 w-2 -translate-x-2 rounded-t bg-blue-600"
-                            style="height: {{ min($point['incoming'] * 4, 60) }}px"></span>
-
-                        <span class="absolute top-1/2 left-1/2 w-2 translate-x-0 rounded-b bg-orange-500"
-                            style="height: {{ min($point['outgoing'] * 4, 60) }}px"></span>
-                    </div>
-                    <span class="num text-[10px] text-ink-500">{{ $point['day'] }}</span>
-                </div>
-                @endforeach
-            </div>
-
-            <p class="mt-3 text-xs text-ink-500">
-                Grafik menampilkan jumlah barang masuk dan keluar selama periode laporan.
-            </p>
-        </section>
-
-        <section class="grid gap-4 lg:grid-cols-[1.35fr_1fr]">
-            <div class="panel overflow-hidden">
-                <header class="panel-head">
-                    <h2 class="panel-title">Per kategori</h2>
-                </header>
-
+            <section class="panel overflow-hidden">
+                <header class="panel-head"><h2 class="panel-title">Riwayat akses pintu · {{ $dashboard['period'] }}</h2></header>
                 <div class="overflow-x-auto">
                     <table class="tbl">
                         <thead>
-                            <tr>
-                                <th>Kategori</th>
-                                <th class="text-right">Masuk</th>
-                                <th class="text-right">Keluar</th>
-                                <th class="text-right">Selisih</th>
-                                <th>Paling sering keluar</th>
-                            </tr>
+                            <tr><th>Waktu</th><th>Nama</th><th>Peran</th><th>Pintu</th><th>Arah</th><th>Hasil</th><th>Metode</th><th>Keterangan</th></tr>
                         </thead>
                         <tbody>
-                            @foreach (($dashboard['categories'] ?? []) as $category)
-                            <tr>
-                                <td class="font-semibold">{{ $category['name'] }}</td>
-                                <td class="num text-right text-blue-700">{{ $category['incoming'] }}</td>
-                                <td class="num text-right text-orange-600">{{ $category['outgoing'] }}</td>
-                                <td class="num text-right font-semibold">
-                                    {{ $category['difference'] > 0 ? '+' : '' }}{{ $category['difference'] }}
-                                </td>
-                                <td>{{ $category['popular'] }}</td>
-                            </tr>
-                            @endforeach
+                            @forelse ($report['akses'] as $row)
+                                <tr>
+                                    <td class="whitespace-nowrap">{{ $row['date'] }}</td>
+                                    <td>{{ $row['name'] }}</td>
+                                    <td>{{ $row['role'] }}</td>
+                                    <td>{{ $row['door'] }}</td>
+                                    <td>{{ $row['direction'] }}</td>
+                                    <td>{{ $row['result'] }}</td>
+                                    <td>{{ $row['method'] }}</td>
+                                    <td>{{ $row['reason'] }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="8" class="py-8 text-center text-ink-500">Tidak ada log pintu pada periode ini.</td></tr>
+                            @endforelse
                         </tbody>
                     </table>
                 </div>
-            </div>
-
-            <aside class="panel flex flex-col justify-between bg-ink-900 p-5 text-white">
-                <div>
-                    <h2 class="font-display text-lg font-semibold">Unduh laporan</h2>
-                    <p class="mt-1 text-sm text-white/70">
-                        {{ $dashboard['period'] ?? '' }} · semua kategori
+            </section>
+        @else
+            <section class="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Barang masuk</p>
+                    <p class="num mt-1 text-2xl font-bold text-blue-700">{{ number_format($summary['incoming']) }}</p>
+                    <p class="text-xs text-ink-500">unit · periode terpilih</p>
+                </article>
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Barang keluar</p>
+                    <p class="num mt-1 text-2xl font-bold text-orange-600">{{ number_format($summary['outgoing']) }}</p>
+                    <p class="text-xs text-ink-500">unit · periode terpilih</p>
+                </article>
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Peminjaman</p>
+                    <p class="num mt-1 text-2xl font-bold text-red-600">{{ number_format($summary['loans']) }}</p>
+                    <p class="text-xs text-ink-500">{{ number_format($summary['pending_loans']) }} unit masih dipinjam</p>
+                </article>
+                <article class="panel p-4">
+                    <p class="text-sm text-ink-500">Selisih pergerakan</p>
+                    <p class="num mt-1 text-2xl font-bold text-emerald-700">
+                        {{ $summary['difference'] > 0 ? '+' : '' }}{{ number_format($summary['difference']) }}
                     </p>
-                    <p class="mt-4 text-sm">Isi laporan</p>
+                    <p class="text-xs text-ink-500">masuk − keluar − pinjam + kembali</p>
+                </article>
+            </section>
 
-                    <div class="mt-2 space-y-2 text-sm">
-                        <label class="flex items-center gap-2">
-                            <input type="checkbox" class="check accent-hazard-500" checked>
-                            Barang masuk &amp; keluar
-                        </label>
-                        <label class="flex items-center gap-2">
-                            <input type="checkbox" class="check accent-hazard-500" checked> Stok per kategori
-                        </label>
-                        <label class="flex items-center gap-2">
-                            <input type="checkbox" class="check accent-hazard-500" checked> Peminjaman
-                        </label>
-                        <label class="flex items-center gap-2 text-white/60">
-                            <input type="checkbox" class="check accent-hazard-500"> Log akses pintu
-                        </label>
+            <section class="grid gap-4 xl:grid-cols-2" x-data="reportCharts(@js($dashboard['daily_chart']), @js($dashboard['monthly_chart']))">
+                <article class="panel p-4">
+                    <h2 class="panel-title mb-3">Per hari · {{ $dashboard['period'] }}</h2>
+                    <div class="relative h-72"><canvas x-ref="daily" role="img" aria-label="Grafik barang masuk, keluar, pinjaman, dan stok per hari"></canvas></div>
+                </article>
+                <article class="panel p-4">
+                    <h2 class="panel-title mb-3">Per bulan · {{ $dashboard['year'] }}</h2>
+                    <div class="relative h-72"><canvas x-ref="monthly" role="img" aria-label="Grafik barang masuk, keluar, pinjaman, dan stok per bulan"></canvas></div>
+                </article>
+            </section>
+
+            <section class="panel overflow-hidden">
+                <header class="panel-head"><h2 class="panel-title">Stok per kategori</h2></header>
+                <div class="overflow-x-auto">
+                    <table class="tbl">
+                        <thead><tr><th>Kategori</th><th class="text-right">Masuk</th><th class="text-right">Keluar</th><th class="text-right">Selisih</th><th class="text-right">Dipinjam</th><th class="text-right">Stok tersedia</th><th>Paling sering keluar</th></tr></thead>
+                        <tbody>
+                            @forelse ($report['stok'] as $row)
+                                <tr>
+                                    <td class="font-semibold">{{ $row['name'] }}</td>
+                                    <td class="num text-right">{{ number_format($row['incoming']) }}</td>
+                                    <td class="num text-right">{{ number_format($row['outgoing']) }}</td>
+                                    <td class="num text-right">{{ $row['difference'] > 0 ? '+' : '' }}{{ number_format($row['difference']) }}</td>
+                                    <td class="num text-right">{{ number_format($row['borrowed']) }}</td>
+                                    <td class="num text-right font-semibold">{{ number_format($row['stock']) }}</td>
+                                    <td>{{ $row['popular'] }}</td>
+                                </tr>
+                            @empty
+                                <tr><td colspan="7" class="py-8 text-center text-ink-500">Belum ada data kategori.</td></tr>
+                            @endforelse
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+
+            <section class="grid gap-4 xl:grid-cols-2">
+                <article class="panel overflow-hidden">
+                    <header class="panel-head"><h2 class="panel-title">Aktivitas barang terbaru</h2></header>
+                    <div class="max-h-[28rem] overflow-auto">
+                        <table class="tbl">
+                            <thead><tr><th>Waktu</th><th>Aktivitas</th><th>Barang</th><th>Serial</th><th>Jumlah</th><th>Pelaku / Petugas</th></tr></thead>
+                            <tbody>
+                                @forelse ($report['mutasi']->take(25) as $row)
+                                    <tr>
+                                        <td class="whitespace-nowrap">{{ $row['date'] }}</td><td>{{ $row['type'] }}</td><td>{{ $row['item'] }}</td>
+                                        <td>{{ $row['serial'] }}</td><td class="num">{{ $row['qty'] }}</td><td>{{ $row['actor'] }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="6" class="py-8 text-center text-ink-500">Tidak ada aktivitas barang pada periode ini.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
                     </div>
-                </div>
+                </article>
+                <article class="panel overflow-hidden">
+                    <header class="panel-head"><h2 class="panel-title">Peminjaman pada periode ini</h2></header>
+                    <div class="max-h-[28rem] overflow-auto">
+                        <table class="tbl">
+                            <thead><tr><th>Tanggal</th><th>Peminjam</th><th>Barang</th><th>Jumlah</th><th>Status kembali</th></tr></thead>
+                            <tbody>
+                                @forelse ($report['peminjaman']->take(25) as $row)
+                                    <tr>
+                                        <td class="whitespace-nowrap">{{ $row['date'] }}</td><td>{{ $row['borrower'] }}</td><td>{{ $row['items'] }}</td>
+                                        <td class="num">{{ $row['qty'] }}</td><td>{{ $row['returned_at'] }}</td>
+                                    </tr>
+                                @empty
+                                    <tr><td colspan="5" class="py-8 text-center text-ink-500">Tidak ada peminjaman pada periode ini.</td></tr>
+                                @endforelse
+                            </tbody>
+                        </table>
+                    </div>
+                </article>
+            </section>
+        @endif
 
-                <div class="mt-5 grid grid-cols-2 gap-2">
-                    <x-button type="button" variant="scan">Unduh PDF</x-button>
-                    <x-button
-                        type="button"
-                        variant="ghost"
-                        icon="download"
-                        class="border border-concrete-300 bg-transparent text-white hover:bg-white/10">
-                        Unduh Excel
-                    </x-button>
+        <aside class="panel grid gap-4 bg-ink-900 p-5 text-white lg:grid-cols-[1fr_auto] lg:items-center"
+            x-data="reportExport({ endpoint: @js(route('laporan.export')), form: 'report-filters' })">
+            <div>
+                <h2 class="font-display text-lg font-semibold">Unduh laporan · {{ $dashboard['period'] }}</h2>
+                <p class="mt-1 text-sm text-white/70">Pilih bagian yang akan disertakan. Data diambil langsung dari database.</p>
+                <div class="mt-3 flex flex-wrap gap-x-5 gap-y-2 text-sm">
+                    @foreach ([
+                        'mutasi' => 'Riwayat barang',
+                        'stok' => 'Stok per kategori',
+                        'peminjaman' => 'Peminjaman',
+                        'absensi' => 'Absensi',
+                        'akses' => 'Riwayat pintu',
+                    ] as $section => $label)
+                        <label class="flex items-center gap-2">
+                            <input type="checkbox" class="check accent-hazard-500" name="sections[]" value="{{ $section }}" form="report-filters" checked>
+                            {{ $label }}
+                        </label>
+                    @endforeach
                 </div>
-            </aside>
-        </section>
+            </div>
+            <div class="flex gap-2">
+                <button type="button" class="btn btn-scan" x-on:click="download('pdf')" x-bind:disabled="exporting">
+                    <span x-text="exporting === 'pdf' ? 'Menyiapkan PDF…' : 'Unduh PDF'"></span>
+                </button>
+                <button type="button" class="btn btn-ghost border border-concrete-300 bg-transparent text-white hover:bg-white/10"
+                    x-on:click="download('xlsx')" x-bind:disabled="exporting">
+                    <span x-text="exporting === 'xlsx' ? 'Menyiapkan Excel…' : 'Unduh Excel'"></span>
+                </button>
+            </div>
+        </aside>
     </div>
-
 </x-role-gate>
 @endsection

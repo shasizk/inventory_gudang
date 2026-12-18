@@ -3,7 +3,7 @@
 namespace App\Http\Controllers;
 
 use App\Models\Category;
-use App\Models\IncomingItem;
+// use App\Models\IncomingItem;
 use App\Models\SerialNumber;
 use App\Services\AutoNumber;
 use App\Services\QrImage;
@@ -101,14 +101,14 @@ class SerialNumberController extends Controller
                     ]);
 
                     // Setiap serial number yang disimpan otomatis tercatat sebagai barang masuk.
-                    IncomingItem::create([
-                        'serial_number_id' => $unit->id,
-                        'category_id'      => $unit->category_id,
-                        'item_name'        => $unit->item_name,
-                        'qty'              => 1,
-                        'received_at'      => now(),
-                        'created_by'       => $by,
-                    ]);
+                    // IncomingItem::create([
+                    //     'serial_number_id' => $unit->id,
+                    //     'category_id'      => $unit->category_id,
+                    //     'item_name'        => $unit->item_name,
+                    //     'qty'              => 1,
+                    //     'received_at'      => now(),
+                    //     'created_by'       => $by,
+                    // ]);
 
                     $ids[] = $unit->id;
                 }
@@ -121,7 +121,7 @@ class SerialNumberController extends Controller
         }
 
         return back()
-            ->with('success', count($ids) . ' serial number disimpan dan dicatat sebagai barang masuk.')
+            ->with('success', count($ids) . ' serial number berhasil dibuat.')
             ->with('label_ids', $ids);
     }
 

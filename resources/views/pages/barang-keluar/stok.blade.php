@@ -137,13 +137,15 @@
                 </td>
                 <td>
                     @if ($canEditMin)
-                        <form method="POST" action="{{ route('stok.update', $s->id) }}" class="flex items-center gap-1.5"
+                        <form method="POST" action="{{ route('stok.update') }}" class="flex items-center gap-1.5"
                               x-data="{ v: {{ $min }}, orig: {{ $min }} }">
                             @csrf @method('PUT')
                             <label class="flex h-9 w-[104px] items-center rounded-lg border border-concrete-300 bg-white pr-2 focus-within:border-brand-900 focus-within:ring-[3px] focus-within:ring-brand-100">
                                 <span class="sr-only">Batas minimum {{ $s->name }}</span>
                                 <input type="number" name="min_stock" min="0" max="100000" step="1" required x-model.number="v"
                                        class="num h-full w-full min-w-0 rounded-lg bg-transparent pl-2.5 text-sm focus:outline-none">
+                                <input type="hidden" name="category_id" value="{{ $s->category_id }}">
+                                <input type="hidden" name="item_name" value="{{ $s->name }}">
                                 <span class="text-[13px] text-ink-500">{{ $unit }}</span>
                             </label>
                             <button type="submit" class="btn btn-primary btn-sm px-2.5" x-show="v !== orig" x-cloak>Simpan</button>

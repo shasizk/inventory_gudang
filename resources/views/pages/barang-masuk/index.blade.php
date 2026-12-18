@@ -1,5 +1,6 @@
 {{--
     $incoming   : {id, date, item_name, serial, category, category_id, qty, supplier, user}
+    $returns    : returned borrowing item rows
     $categories : {id, code, name}
     $suppliers  : array nama supplier (untuk saran isian)
     Hak akses   : hanya Owner yang boleh mencatat barang masuk ($isOwner).
@@ -11,8 +12,9 @@
 @section('content')
     @php
         // Pengaman: bila controller lupa mengirim variabel, halaman tetap tampil dengan data kosong (bukan error 500)
-        $__missing = array_values(array_diff(['incoming', 'categories', 'suppliers'], array_keys(get_defined_vars())));
+        $__missing = array_values(array_diff(['incoming', 'returns', 'categories', 'suppliers'], array_keys(get_defined_vars())));
         $incoming ??= collect();
+        $returns ??= collect();
         $categories ??= collect();
         $suppliers ??= [];
     @endphp
@@ -94,6 +96,37 @@
             </tr>
         @endforeach
     </x-table>
+
+    <section class="mt-5">
+        <h2 class="mb-3 text-lg font-semibold text-ink-900">Barang dikembalikan</h2>
+        <x-table :rows="$returns" caption="Riwayat barang dikembalikan" empty-icon="arrow-in"
+                  empty-title="Belum ada barang dikembalikan"
+                  empty-text="Barang yang dikembalikan dari peminjaman akan tercatat di sini.">
+            <x-slot:head>
+                <tr>
+                    <th>Tanggal</th>
+                    <th>Barang</th>
+                    <th>Serial number</th>
+                    <th>Kategori</th>
+                    <th class="text-right">Jumlah</th>
+                    <th>Keterangan</th>
+                    <th>Diterima oleh</th>
+                </tr>
+            </x-slot:head>
+
+            @foreach ($returns as $row)
+                <tr>
+                    <td><x-cell.datetime :value="$row->date" /></td>
+                    <td><x-cell.text :value="$row->item_name" max="28ch" strong /></td>
+                    <td><x-cell.code :value="$row->serial" /></td>
+                    <td><x-cell.text :value="$row->category" max="18ch" class="text-ink-500" /></td>
+                    <td class="num text-right font-semibold whitespace-nowrap text-in-700">+{{ (int) $row->qty }}</td>
+                    <td class="text-sm font-medium text-in-700">{{ $row->note }}</td>
+                    <td><x-cell.person :name="$row->user ?: '-'" :role="$row->role" /></td>
+                </tr>
+            @endforeach
+        </x-table>
+    </section>
 @endsection
 
 @if ($isOwner)
@@ -105,6 +138,7 @@
                       storeUrl: @js(route('barang-masuk.store')),
                       updateUrl: @js(route('barang-masuk.update', '__ID__')),
                       defaults: { name: '', serial: '', qty: 1, category_id: '', supplier: '' },
+                      known: false,
                       old: @js(old() ?: null),
                       reopen: @js($errors->any()),
                   })"
@@ -136,12 +170,16 @@
                     </x-field>
 
                     <x-field label="Nama barang" name="name" required>
-                        <input id="name" name="name" x-model="form.name" required maxlength="120" class="input @error('name') input-error @enderror" placeholder="Router MikroTik hEX RB750Gr3">
+                        <input id="name" name="name" x-model="form.name" required maxlength="100"
+                            x-bind:readonly="form.known" class="input @error('name') input-error @enderror"
+                            placeholder="Nama barang dari serial number">
                     </x-field>
 
                     <div class="grid gap-4 sm:grid-cols-[120px_1fr]">
                         <x-field label="Jumlah" name="qty" required>
-                            <input id="qty" name="qty" type="number" min="1" x-model.number="form.qty" x-ref="qty" required class="input num @error('qty') input-error @enderror">
+                            <input id="qty" name="qty" type="number" min="1"
+                                        x-model.number="form.qty" x-ref="qty" required readonly
+                                        class="input num @error('qty') input-error @enderror">
                         </x-field>
                         <x-field label="Kategori" name="category_id" required>
                             <select id="category_id" name="category_id" x-model="form.category_id" required class="input @error('category_id') input-error @enderror">
@@ -154,7 +192,7 @@
                     </div>
 
                     <x-field label="Supplier" name="supplier" hint="Ketik untuk memilih supplier yang pernah dipakai, atau isi nama baru." required>
-                        <input id="supplier" name="supplier" list="supplier-list" x-model="form.supplier" required maxlength="120" class="input @error('supplier') input-error @enderror" placeholder="PT Citra Jaringan">
+                        <input id="supplier" name="supplier" list="supplier-list" x-model="form.supplier" required maxlength="100" class="input @error('supplier') input-error @enderror" placeholder="PT Citra Jaringan">
                         <datalist id="supplier-list">
                             @foreach ($suppliers as $s)<option value="{{ $s }}"></option>@endforeach
                         </datalist>

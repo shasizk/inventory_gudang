@@ -43,7 +43,7 @@ export const sessionStore = () => ({
 });
 
 const CACHE_KEY = 'smart-gudang:door-status';
-const CACHE_TTL = 60_000;
+const CACHE_TTL = 5_000;
 
 /**
  * $store.door — status Smart Lock, dipakai bersama oleh topbar, dashboard, dan notifikasi verifikasi.
@@ -74,19 +74,19 @@ export const doorStore = () => ({
         }
         const load = async (force = false) => {
             // Lewati bila: request sebelumnya belum selesai (server lambat), tab tidak dilihat, sesi habis,
-            // atau sedang jeda setelah gagal beruntun (5 → 10 → 20 → maks 60 detik)
+            // atau sedang jeda setelah gagal beruntun (mulai 1 detik, maks 3 detik)
             if (this._inflight || window.Alpine?.store('session')?.expired) return;
             if (!force && ((document.hidden && this.updatedAt) || Date.now() < this._nextAt)) return;
             this._inflight = true;
             try {
-                this.apply(await request(url, { timeout: 8000, cache: 'no-store' }));
+                this.apply(await request(url, { timeout: 2500, cache: 'no-store' }));
                 this.error = null;
                 this.failures = 0;
                 this._nextAt = 0;
             } catch (error) {
                 this.error = error.message;
                 this.failures++;
-                this._nextAt = Date.now() + Math.min(60_000, 5000 * 2 ** (this.failures - 1));
+                this._nextAt = Date.now() + Math.min(3000, 1000 * 2 ** (this.failures - 1));
             } finally {
                 this._inflight = false;
                 this.loading = false;

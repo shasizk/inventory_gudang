@@ -1,6 +1,8 @@
 // JsBarcode hanya dimuat saat ada barcode yang perlu digambar (halaman Serial number)
 let jsBarcode;
 const loadBarcode = async () => (jsBarcode ??= (await import('jsbarcode')).default);
+let qrCode;
+const loadQrCode = async () => (qrCode ??= (await import('qrcode')).default);
 
 /**
  * Directive x-barcode="ekspresi" untuk <svg>: menggambar barcode CODE128.
@@ -33,6 +35,44 @@ export function barcodeDirective(Alpine) {
                     el.lastChild.textContent = String(value);
                 } finally {
                     delete el.dataset.rendering;
+                }
+            }),
+        );
+    });
+
+    Alpine.directive('qr-code', (el, { expression }, { effect, evaluateLater }) => {
+        const getValue = evaluateLater(expression);
+        let renderSequence = 0;
+
+        effect(() =>
+            getValue(async (value) => {
+                const text = String(value ?? '');
+                const sequence = ++renderSequence;
+                el.innerHTML = '';
+                if (!text) return;
+
+                try {
+                    const QRCode = await loadQrCode();
+                    const svg = await QRCode.toString(text, {
+                        type: 'svg',
+                        width: 192,
+                        margin: 1,
+                        errorCorrectionLevel: 'H',
+                        color: { dark: '#111827', light: '#ffffff' },
+                    });
+                    if (sequence === renderSequence) {
+                        el.innerHTML = svg;
+                        const qrSvg = el.querySelector('svg');
+                        if (qrSvg) {
+                            qrSvg.style.width = '100%';
+                            qrSvg.style.height = '100%';
+                            qrSvg.style.display = 'block';
+                        }
+                    }
+                } catch (error) {
+                    if (sequence !== renderSequence) return;
+                    el.textContent = 'QR gagal dibuat';
+                    console.error('Gagal membuat QR anggota.', error);
                 }
             }),
         );

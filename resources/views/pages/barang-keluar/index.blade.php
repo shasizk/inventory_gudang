@@ -53,7 +53,7 @@
                 <th class="text-right">Jumlah</th>
                 <th class="text-right">Sisa stok</th>
                 <th>Diambil oleh</th>
-                <th>Metode</th>
+                <th>Metode / Keterangan</th>
             </tr>
         </x-slot:head>
 
@@ -66,12 +66,20 @@
                 <td class="text-right">
                     {{-- Angka & badge satu baris, rata kanan: badge tidak lagi turun ke bawah angka --}}
                     <span class="inline-flex items-center justify-end gap-1.5 whitespace-nowrap">
-                        @if ((int) $row->stock_after <= 0)<x-status-badge status="habis" :icon="false" />@endif
-                        <span class="num font-semibold">{{ (int) $row->stock_after }}</span>
+                        @if (($row->source ?? '') === 'borrowed')
+                            <span class="rounded-md bg-warn-50 px-2 py-1 text-xs font-semibold text-warn-700">Dipinjam</span>
+                        @else
+                            @if ((int) $row->stock_after <= 0)<x-status-badge status="habis" :icon="false" />@endif
+                            <span class="num font-semibold">{{ (int) $row->stock_after }}</span>
+                        @endif
                     </span>
                 </td>
                 <td><x-cell.person :name="$row->user" :role="$row->role" /></td>
-                <td class="whitespace-nowrap text-ink-500">{{ ['scanner' => 'Scanner', 'camera' => 'Kamera'][$row->source ?? ''] ?? 'Ketik manual' }}</td>
+                <td class="whitespace-nowrap text-ink-500">
+                    {{ ($row->source ?? '') === 'borrowed'
+                        ? 'Barang dipinjam'
+                        : (['scanner' => 'Scanner', 'camera' => 'Kamera'][$row->source ?? ''] ?? 'Ketik manual') }}
+                </td>
             </tr>
         @endforeach
     </x-table>

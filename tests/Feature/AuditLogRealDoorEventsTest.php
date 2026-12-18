@@ -6,6 +6,7 @@ use App\Models\DoorLog;
 use App\Models\User;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Carbon;
 use Tests\TestCase;
 
 class AuditLogRealDoorEventsTest extends TestCase
@@ -122,6 +123,41 @@ class AuditLogRealDoorEventsTest extends TestCase
             ->assertOk()
             ->assertJsonPath('doors.0.door_open', true)
             ->assertJsonPath('doors.0.locked', false);
+    }
+
+    public function test_door_goes_offline_after_seven_seconds_without_a_heartbeat(): void
+    {
+        Cache::flush();
+        $this->actingAs(User::factory()->create([
+            'username' => 'admin.test',
+            'phone' => '08123456789',
+            'role' => 'Admin',
+        ]));
+        Carbon::setTestNow(Carbon::parse('2026-12-18 11:00:00'));
+
+        try {
+            $this->postJson('/api/door/state', [
+                'door' => 'gudang',
+                'door_open' => false,
+                'locked' => true,
+            ])->assertOk();
+
+            $this->getJson('/ajax/door/status')
+                ->assertOk()
+                ->assertJsonPath('doors.0.online', true);
+
+            Carbon::setTestNow(Carbon::parse('2026-12-18 11:00:06'));
+            $this->getJson('/ajax/door/status')
+                ->assertOk()
+                ->assertJsonPath('doors.0.online', true);
+
+            Carbon::setTestNow(Carbon::parse('2026-12-18 11:00:08'));
+            $this->getJson('/ajax/door/status')
+                ->assertOk()
+                ->assertJsonPath('doors.0.online', false);
+        } finally {
+            Carbon::setTestNow();
+        }
     }
 
     public function test_door_history_latest_endpoint_returns_new_and_updated_logs_without_cache(): void

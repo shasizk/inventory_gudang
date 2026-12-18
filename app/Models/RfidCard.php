@@ -14,6 +14,7 @@ class RfidCard extends Model
         'name',
         'role',
         'active',
+        'member_number',
         'last_used_at',
     ];
 

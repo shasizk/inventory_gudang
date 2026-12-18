@@ -7,11 +7,15 @@ use App\Models\DoorLog;
 use App\Models\RfidCard;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 
 class DoorApiController extends Controller
 {
+    private const TELEMETRY_TTL_SECONDS = 10;
+    private const TELEMETRY_ONLINE_TIMEOUT_SECONDS = 7;
+
     private const VERIFICATION_TIMEOUT = 30;
 
     /**
@@ -312,7 +316,7 @@ class DoorApiController extends Controller
             'door_open' => (bool) $validated['door_open'],
             'locked' => (bool) $validated['locked'],
             'last_seen' => now()->toIso8601String(),
-        ], 20);
+        ], self::TELEMETRY_TTL_SECONDS);
 
         if (! $validated['door_open']) {
             Cache::forget('door:gudang:forced-open');
@@ -327,6 +331,11 @@ class DoorApiController extends Controller
     public function status(): JsonResponse
     {
         $telemetry = Cache::get('door:gudang:telemetry');
+        $lastSeen = is_array($telemetry) && is_string($telemetry['last_seen'] ?? null)
+            ? Carbon::parse($telemetry['last_seen'])
+            : null;
+        $online = $lastSeen !== null
+            && abs(now()->timestamp - $lastSeen->timestamp) <= self::TELEMETRY_ONLINE_TIMEOUT_SECONDS;
         $verification = $this->activeVerification('gudang');
         $lastLog = DoorLog::query()->where('door', 'gudang')->latest('at')->first();
         $forcedOpen = Cache::get('door:gudang:forced-open');
@@ -336,8 +345,7 @@ class DoorApiController extends Controller
                 'id' => 'gudang',
                 'name' => 'Pintu gudang',
                 'short' => 'Gudang',
-                'online' => is_array($telemetry) && isset($telemetry['last_seen'])
-                    && now()->diffInSeconds($telemetry['last_seen']) <= 15,
+                'online' => $online,
                 'locked' => $telemetry['locked'] ?? true,
                 'door_open' => $telemetry['door_open'] ?? null,
                 'last_seen' => $telemetry['last_seen'] ?? null,

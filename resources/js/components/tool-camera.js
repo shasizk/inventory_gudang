@@ -4,8 +4,10 @@ export default () => ({
     error: '',
     controls: null,
     handled: false,
+    mode: 'tool',
 
-    async open() {
+    async open(mode = 'tool') {
+        this.mode = mode;
         this.visible = true;
         this.starting = true;
         this.error = '';
@@ -24,45 +26,56 @@ export default () => ({
 
         try {
             const { BrowserMultiFormatReader } = await import('@zxing/browser');
-            const reader = new BrowserMultiFormatReader(
-                undefined,
-                { delayBetweenScanAttempts: 120, delayBetweenScanSuccess: 600 }
-            );
+
+            const reader = new BrowserMultiFormatReader(undefined, {
+                delayBetweenScanAttempts: 120,
+                delayBetweenScanSuccess: 600,
+            });
 
             this.controls = await reader.decodeFromConstraints(
-    {
-        video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 1280 },
-            height: { ideal: 720 },
-        },
-        audio: false,
-    },
-    this.$refs.video,
-    result => {
-        if (!result || this.handled) return;
+                {
+                    video: {
+                        facingMode: { ideal: 'environment' },
+                        width: { ideal: 1280 },
+                        height: { ideal: 720 },
+                    },
+                    audio: false,
+                },
+                this.$refs.video,
+                result => {
+                    if (!result || this.handled) return;
 
-        const code = result.getText().trim().toUpperCase();
-        if (!code) return;
+                    const code = result.getText().trim();
+                    if (!code) return;
 
-        this.handled = true;
-        window.dispatchEvent(
-            new CustomEvent('equipment-code-scanned', { detail: { code } })
-        );
-        this.close();
-    }
-);
+                    this.handled = true;
 
-// Fokus otomatis (diabaikan jika perangkat tidak mendukung)
-try {
-    const track = this.$refs.video.srcObject?.getVideoTracks?.()[0];
-    const caps = track?.getCapabilities?.() ?? {};
-    if (caps.focusMode?.includes('continuous')) {
-        await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
-    }
-} catch (_) {}
+                    const eventName = this.mode === 'member'
+                        ? 'member-barcode-scanned'
+                        : 'equipment-code-scanned';
 
-this.starting = false;
+                    window.dispatchEvent(
+                        new CustomEvent(eventName, { detail: { code } })
+                    );
+
+                    this.close();
+                }
+            );
+
+            // Fokus kontinu hanya digunakan jika kamera mendukungnya.
+            try {
+                const track = this.$refs.video.srcObject
+                    ?.getVideoTracks?.()[0];
+                const capabilities = track?.getCapabilities?.() ?? {};
+
+                if (capabilities.focusMode?.includes('continuous')) {
+                    await track.applyConstraints({
+                        advanced: [{ focusMode: 'continuous' }],
+                    });
+                }
+            } catch (_) {
+                // Beberapa kamera tidak menyediakan pengaturan fokus.
+            }
 
             this.starting = false;
         } catch (error) {

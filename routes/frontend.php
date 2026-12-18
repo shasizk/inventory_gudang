@@ -4,7 +4,16 @@ use Illuminate\Support\Facades\Route;
 use Illuminate\Support\Facades\View;
 use Illuminate\Http\Request;
 use App\Http\Controllers\Api\DoorApiController;
+use App\Http\Controllers\DashboardController;
 use App\Http\Controllers\AttendanceController;
+use App\Http\Controllers\IncomingItemController;
+use App\Http\Controllers\OutgoingItemController;
+use App\Http\Controllers\BorrowingController;
+use App\Http\Controllers\StockController;
+use App\Http\Controllers\ItemHistoryController;
+use App\Http\Controllers\ReportController;
+use App\Http\Controllers\AuditLogController;
+use App\Models\IncomingItem;
 use App\Models\Attendance;
 use App\Models\DoorLog;
 use App\Models\RfidCard;
@@ -152,26 +161,18 @@ $reportDashboard = [
 /* ---------- Halaman ---------- */
 // Route::redirect('/', '/dashboard'); DIPAKE BACKEND
 
-Route::get('/dashboard', fn() => view('pages.dashboard', [
-    'stats' => [
-        'stock_total' => $stocks->sum('stock'),
-        'sku' => $stocks->count(),
-        'in_today' => 10,
-        'out_today' => 3,
-        'low_stock' => $stocks->filter(fn($s) => $s->stock <= $s->min_stock)->count(), // habis + di bawah minimum
-        'people_inside' => 2,
-    ],
-    'lowStock' => $stocks->filter(fn($s) => $s->stock <= $s->min_stock)->sortBy('stock')->values(),
-    // Desain A: ringkasan kondisi stok & barang paling sering keluar (backend: ganti dengan query asli)
-    'stockSummary' => [
-        'aman' => $stocks->filter(fn($s) => $s->stock > $s->min_stock)->count(),
-        'menipis' => $stocks->filter(fn($s) => $s->stock > 0 && $s->stock <= $s->min_stock)->count(),
-        'habis' => $stocks->filter(fn($s) => $s->stock <= 0)->count(),
-    ],
-    'topOut' => $stocks->sortByDesc('total_out')->take(5)->map(fn($s) => (object) ['name' => $s->name, 'qty' => $s->total_out, 'unit' => $s->unit])->values(),
-]))->name('dashboard');
+Route::get('/dashboard', [DashboardController::class, 'index'])
+    ->name('dashboard');
 
-Route::prefix('barang-masuk')->group(function () use ($rows, $categories) {
+Route::prefix('barang-masuk')
+    ->controller(IncomingItemController::class)
+    ->group(function () {
+        Route::get('/', 'index')->name('barang-masuk.index');
+        Route::post('/', 'store')->name('barang-masuk.store');
+        Route::put('/{id}', 'update')->name('barang-masuk.update');
+        Route::delete('/{id}', 'destroy')->name('barang-masuk.destroy');
+
+// Route::prefix('barang-masuk')->group(function () use ($rows, $categories) {
     //dipake backend
     // Route::get('/kategori', fn () => view('pages.barang-masuk.kategori', ['categories' => $categories]))->name('kategori.index');
 
@@ -179,10 +180,10 @@ Route::prefix('barang-masuk')->group(function () use ($rows, $categories) {
     // //dipake backend
     // ]))->name('serial.index');
 
-    Route::get('/', fn() => view('pages.barang-masuk.index', [
-        'categories' => $categories,
-        //dipake backend
-    ]))->name('barang-masuk.index');
+    // Route::get('/', fn() => view('pages.barang-masuk.index', [
+    //     'categories' => $categories,
+    //     //dipake backend
+    // ]))->name('barang-masuk.index');
 });
 
 Route::get('/absensi', [AttendanceController::class, 'index'])->name('absensi.index');
@@ -193,30 +194,43 @@ Route::get('/absensi/{attendance}/foto/{type}', [AttendanceController::class, 'p
     ->whereIn('type', ['check-in', 'check-out'])
     ->name('absensi.photo');
 
-Route::prefix('barang-keluar')->group(function () use ($stocks, $movements) {
-    Route::get('/stok', function () use ($stocks) {
-        $state = fn($s) => $s->stock === 0 ? 'habis' : ($s->stock <= $s->min_stock ? 'menipis' : 'aman');
-        $counts = $stocks->countBy($state);
+Route::get('/stok', [StockController::class, 'index'])
+    ->name('stok.index');
 
-        return view('pages.barang-keluar.stok', [
-            'stocks' => request('status') ? $stocks->filter(fn($s) => $state($s) === request('status'))->values() : $stocks,
-            'summary' => ['all' => $stocks->count(), 'aman' => $counts['aman'] ?? 0, 'menipis' => $counts['menipis'] ?? 0, 'habis' => $counts['habis'] ?? 0],
-        ]);
-    })->name('stok.index');
+Route::put('/stok/minimum', [StockController::class, 'updateMinimum'])
+    ->name('stok.update');
 
-    Route::get('/', fn() => view('pages.barang-keluar.index', [
-        'outgoing' => $movements->where('type', 'out')->map(fn($m) => (object) [
-            ...(array) $m,
-            'category' => 'Perangkat jaringan',
-            'source' => $m->id % 2 ? 'scanner' : 'manual',
-        ])->values(),
-    ]))->name('barang-keluar.index');
-});
+Route::get('/barang-keluar', [OutgoingItemController::class, 'index'])
+    ->name('barang-keluar.index');
 
+Route::get('/peminjaman', [BorrowingController::class, 'index'])
+    ->name('peminjaman.index');
 
-Route::get('/peminjaman', fn () => view('pages.peminjaman.index', [
-    'loans' => $loanRows,
-]))->name('peminjaman.index');
+// Route::get('/peminjaman', function () use ($loanRows) {
+//     $tools = IncomingItem::query()
+//         ->with('serialNumber')
+//         ->whereHas('serialNumber', fn ($query) => $query->where('status', 'gudang'))
+//         ->get()
+//         ->map(fn (IncomingItem $incoming) => [
+//             'code' => strtoupper((string) $incoming->serialNumber->serial),
+//             'name' => $incoming->item_name,
+//             'location' => 'Di rak',
+//             'status' => 'available',
+//             'icon' => 'tool',
+//         ])
+//         ->values();
+
+//     return view('pages.peminjaman.index', [
+//         'loans' => $loanRows,
+//         'tools' => $tools,
+//     ]);
+// })->name('peminjaman.index');
+
+Route::post('/peminjaman', [BorrowingController::class, 'store'])
+    ->name('peminjaman.store');
+
+Route::put('/peminjaman/{borrowing}/return', [BorrowingController::class, 'returnBorrowing'])
+    ->name('peminjaman.return');
 
 
 
@@ -332,70 +346,14 @@ Route::prefix('user-management')->group(function () {
     })->name('users.index');
 });
 
-Route::get('/laporan', fn() => view('pages.laporan.index', [
-    'categories' => $categories,
-    'report' => ['stok' => $stocks, 'mutasi' => $movements, 'absensi' => collect(), 'akses' => $doorLogs],
-    'dashboard' => $reportDashboard,
-    'absensi' => Attendance::with('user')->latest('attendance_date')->limit(20)->get()->map(fn($row) => (object) [
-        'name' => $row->user->name,
-        'role' => $row->user->role,
-        'date' => $row->attendance_date,
-        'first_tap' => $row->check_in_at,
-        'last_tap' => $row->check_out_at,
-    ]),
-]))->name('laporan.index');
-Route::get('/laporan/export', fn() => response()->json(['message' => 'Ekspor belum diimplementasikan backend.'], 501))->name('laporan.export');
+Route::get('/laporan', [ReportController::class, 'index'])->name('laporan.index');
+Route::get('/laporan/export', [ReportController::class, 'export'])->name('laporan.export');
 
 Route::prefix('history')->name('history.')->group(function () use ($rows, $doorLogs, $movements) {
     // dipake backend (DoorLogController)
     // Route::get('/pintu', fn () => view('pages.history.door', ['logs' => $doorLogs]))->name('door');
-    Route::get('/barang', fn() => view('pages.history.barang', ['movements' => $movements]))->name('barang');
-    Route::get('/audit', function (Request $request) {
-        $filters = $request->validate([
-            'q' => ['nullable', 'string', 'max:100'],
-            'module' => ['nullable', 'in:Smart Lock'],
-            'action' => ['nullable', 'in:door,forced_open'],
-            'date' => ['nullable', 'date_format:Y-m-d'],
-        ]);
-
-        $query = DoorLog::query()->where('door', 'gudang')->latest('at');
-
-        if (! empty($filters['q'])) {
-            $search = $filters['q'];
-            $query->where(function ($query) use ($search) {
-                $query->where('name', 'like', "%{$search}%")
-                    ->orWhere('uid', 'like', "%{$search}%")
-                    ->orWhere('reason', 'like', "%{$search}%");
-            });
-        }
-
-        if (($filters['action'] ?? null) === 'forced_open') {
-            $query->where('method', 'alarm');
-        } elseif (($filters['action'] ?? null) === 'door') {
-            $query->where('method', '!=', 'alarm');
-        }
-
-        if (! empty($filters['date'])) {
-            $query->whereDate('at', $filters['date']);
-        }
-
-        $logs = $query->paginate(25)->withQueryString();
-        $audits = $logs->through(fn(DoorLog $log) => (object) [
-            'id' => $log->id,
-            'at' => $log->at,
-            'user' => $log->name,
-            'role' => $log->role,
-            'module' => 'Smart Lock',
-            'action' => $log->method === 'alarm' ? 'forced_open' : 'door',
-            'description' => trim(implode(' — ', array_filter([
-                $log->reason,
-                $log->uid ? 'UID ' . $log->uid : null,
-            ]))),
-            'ip' => null,
-        ]);
-
-        return view('pages.history.audit', compact('audits'));
-    })->name('audit');
+    Route::get('/barang', [ItemHistoryController::class, 'index'])->name('barang');
+    Route::get('/audit', [AuditLogController::class, 'index'])->name('audit');
 });
 
 /* ---------- Stub aksi form (POST/PUT/DELETE) ---------- */
@@ -403,7 +361,7 @@ $resources = [
     //dipake backend
     // 'kategori' => 'barang-masuk/kategori',
     // 'serial' => 'barang-masuk/serial-number',
-    'barang-masuk' => 'barang-masuk',
+    // 'barang-masuk' => 'barang-masuk',
     // 'cards' => 'user-management/kartu',
     'users' => 'user-management/akun',
 ];
@@ -416,7 +374,7 @@ foreach ($resources as $name => $path) {
     Route::delete("$path/{id}", $stub('Data dihapus (mode pratinjau).'))->name("$name.destroy");
 }
 // Desain A: ubah batas minimum stok per barang (field: min_stock). Backend: ganti dengan controller asli.
-Route::put('barang-keluar/stok/{id}', $stub('Batas minimum disimpan (mode pratinjau).'))->name('stok.update');
+// Route::put('barang-keluar/stok/{id}', $stub('Batas minimum disimpan (mode pratinjau).'))->name('stok.update');
 
 /*
 | Endpoint JSON untuk komponen interaktif. Kontrak request/response: docs/kontrak-payload.md
@@ -430,121 +388,11 @@ Route::prefix('ajax')->name('ajax.')->group(function () {
     // Route::get('/rfid/pending', $notYet)->name('rfid.pending');
     Route::get('/activity/latest', $notYet)->name('activity.latest');
     Route::get('/stats/circulation', $notYet)->name('stats.circulation');
-    Route::get('/barang/lookup', $notYet)->name('barang.lookup');
-    Route::post('/barang/keluar/scan', $notYet)->name('barang.keluar.scan');
+    Route::get('/barang/lookup', [IncomingItemController::class, 'lookup'])->name('barang.lookup');
+    Route::post('/barang/keluar/scan',[OutgoingItemController::class, 'scan'])->name('barang.keluar.scan');
 });
 
 
 
-Route::get('/audit/export', function (Request $request) {
-    abort_unless(
-        in_array(strtolower((string) $request->user()->role), ['owner', 'admin'], true),
-        403
-    );
-
-    $filters = $request->validate([
-        'q' => ['nullable', 'string', 'max:100'],
-        'module' => ['nullable', 'in:Smart Lock'],
-        'action' => ['nullable', 'in:door,forced_open'],
-        'date' => ['nullable', 'date_format:Y-m-d'],
-    ]);
-
-    $query = DoorLog::query()
-        ->where('door', 'gudang')
-        ->latest('at');
-
-    if (! empty($filters['q'])) {
-        $search = $filters['q'];
-        $query->where(function ($query) use ($search) {
-            $query->where('name', 'like', "%{$search}%")
-                ->orWhere('uid', 'like', "%{$search}%")
-                ->orWhere('reason', 'like', "%{$search}%");
-        });
-    }
-
-    if (($filters['action'] ?? null) === 'forced_open') {
-        $query->where('method', 'alarm');
-    } elseif (($filters['action'] ?? null) === 'door') {
-        $query->where('method', '!=', 'alarm');
-    }
-
-    if (! empty($filters['date'])) {
-        $query->whereDate('at', $filters['date']);
-    }
-
-    $safeCell = static function ($value): string {
-        $value = (string) ($value ?? '');
-
-        return preg_match('/^[\t\r\n ]*[=+\-@]/', $value) === 1
-            ? "'" . $value
-            : $value;
-    };
-
-    return response()->streamDownload(function () use ($query, $safeCell) {
-        $output = fopen('php://output', 'w');
-
-        if ($output === false) {
-            throw new \RuntimeException('Tidak dapat membuat file CSV.');
-        }
-
-        fwrite($output, "\xEF\xBB\xBF");
-
-
-
-        fputcsv($output, [
-            'Waktu',
-            'Pengguna',
-            'Peran',
-            'Modul',
-            'Aksi',
-            'Keterangan',
-            'Alamat IP',
-        ], ';', '"', '');
-
-        foreach ($query->cursor() as $log) {
-            $action = $log->method === 'alarm'
-                ? 'Pintu dibuka paksa'
-                : 'Pintu';
-
-            $time = $log->at->isToday()
-                ? $log->at->format('H.i')
-                : $log->at->format('d/m/Y H.i');
-
-            fputcsv($output, array_map($safeCell, [
-                $time,
-                $log->name,
-                $log->role,
-                'Smart Lock',
-                $action,
-                $log->reason,
-                '-',
-            ]), ';', '"', '');
-        }
-
-        foreach ($query->cursor() as $log) {
-            $action = $log->method === 'alarm'
-                ? 'Pintu dibuka paksa'
-                : 'Pintu';
-
-            $time = $log->at->isToday()
-                ? $log->at->format('H.i')
-                : $log->at->format('d/m/Y H.i');
-
-            fputcsv($output, array_map($safeCell, [
-                $time,
-                $log->name,
-                $log->role,
-                'Smart Lock',
-                $action,
-                $log->reason,
-                '-',
-            ]), ',', '"', '');
-        }
-
-        fclose($output);
-    }, 'audit-log-' . now()->format('Ymd-His') . '.csv', [
-        'Cache-Control' => 'private, no-store',
-        'Content-Type' => 'text/csv; charset=UTF-8',
-        'X-Content-Type-Options' => 'nosniff',
-    ]);
-})->name('history.audit.export');
+Route::get('/audit/export', [AuditLogController::class, 'export'])
+    ->name('history.audit.export');

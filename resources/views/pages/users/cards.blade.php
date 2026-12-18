@@ -17,24 +17,98 @@ $cards ??= collect();
 
 <div
     x-data="{
-            registering: @js(request()->boolean('baru')),
-            form: {
-                uid: '',
-                name: '',
-                number: '',
-                expires: '',
-                role: 'teknisi',
-                template: 'teknisi'
-            },
-            photoPreview: '',
-            choosePhoto(event) {
-                const file = event.target.files?.[0];
-                if (!file) return;
-                if (this.photoPreview) URL.revokeObjectURL(this.photoPreview);
-                this.photoPreview = URL.createObjectURL(file);
+        registering: @js(request()->boolean('baru') || $errors->any()),
+        form: {
+            uid: @js(old('uid', '')),
+            name: @js(old('name', '')),
+            number: @js(old('member_number', '')),
+            expires: '',
+            role: @js(old('role', 'teknisi')),
+            template: 'teknisi'
+        },
+        photoPreview: '',
+        numberError: '',
+        previewCard: null,
+        previewSide: 'front',
+
+        async openRegistration(uid = '') {
+            this.registering = true;
+
+            if (uid) {
+                this.form.uid = uid;
             }
-        }"
-    x-on:keydown.escape.window="registering = false">
+
+            this.numberError = '';
+
+            if (this.form.number) {
+                return;
+            }
+
+            try {
+                const csrfToken = document.querySelector('meta[name=csrf-token]')?.content ?? '';
+
+                const response = await fetch(@js(route('ajax.rfid.member-number')), {
+                    method: 'POST',
+                    credentials: 'same-origin',
+                    headers: {
+                        Accept: 'application/json',
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'X-CSRF-TOKEN': csrfToken,
+                    },
+                });
+
+                const data = await response.json();
+
+                if (!response.ok || !data.member_number) {
+                    throw new Error(data.message || 'Nomor anggota gagal dibuat.');
+                }
+
+                this.form.number = data.member_number;
+            } catch (error) {
+                this.numberError = error instanceof Error
+                    ? error.message
+                    : 'Nomor anggota gagal dibuat.';
+            }
+        },
+
+        choosePhoto(event) {
+            const file = event.target.files?.[0];
+
+            if (!file) {
+                return;
+            }
+
+            if (this.photoPreview) {
+                URL.revokeObjectURL(this.photoPreview);
+            }
+
+            this.photoPreview = URL.createObjectURL(file);
+        },
+
+        memberBarcodeValue(numberValue, nameValue) {
+            const number = String(numberValue ?? '').trim().toUpperCase();
+            const name = String(nameValue ?? '')
+                .normalize('NFD')
+                .replace(/[\u0300-\u036f]/g, '')
+                .toUpperCase()
+                .replace(/[^A-Z0-9]/g, '');
+
+            return number && name ? `${number}|${name}` : '';
+        },
+
+        memberBarcode() {
+            return this.memberBarcodeValue(this.form.number, this.form.name);
+        },
+
+        previewBarcode() {
+            return this.previewCard
+                ? this.memberBarcodeValue(this.previewCard.member_number, this.previewCard.name)
+                : '';
+        }
+    }"
+    x-init="registering && !form.number && openRegistration()"
+    x-on:keydown.escape.window="previewCard ? previewCard = null : registering = false"
+    x-on:card-preview.window="previewCard = $event.detail; previewSide = 'front'">
     <div x-show="!registering" x-cloak>
         <x-page-header
             title="Kartu RFID"
@@ -44,7 +118,7 @@ $cards ??= collect();
                     <x-icon name="id-card" :size="18" />
                     Template ID Card
                 </a>
-                <x-button icon="plus" x-on:click="registering = true">
+                <x-button icon="plus" x-on:click="openRegistration()">
                     Daftarkan kartu
                 </x-button>
             </x-slot:actions>
@@ -210,6 +284,17 @@ $cards ??= collect();
                         <button
                             type="button"
                             class="btn btn-ghost btn-icon"
+                            aria-label="Lihat pratinjau kartu {{ $card->name }}"
+                            x-on:click="$dispatch('card-preview', @js([
+                                'name' => $card->name,
+                                'role' => $card->role,
+                                'member_number' => $card->member_number,
+                            ]))">
+                            <x-icon name="eye" :size="18" />
+                        </button>
+                        <button
+                            type="button"
+                            class="btn btn-ghost btn-icon"
                             aria-label="Ubah kartu {{ $card->name }}"
                             x-on:click="$dispatch('open-modal', {
                                         name: 'card-form',
@@ -240,6 +325,121 @@ $cards ??= collect();
             </tr>
             @endforeach
         </x-table>
+
+        <div
+            x-show="previewCard"
+            x-cloak
+            x-transition.opacity
+            x-on:click.self="previewCard = null"
+            class="fixed inset-0 z-[80] grid place-items-center overflow-y-auto bg-ink-950/70 p-4"
+            role="presentation">
+            <section
+                class="panel w-full max-w-xl overflow-hidden"
+                role="dialog"
+                aria-modal="true"
+                aria-labelledby="card-preview-title">
+                <header class="flex items-center justify-between border-b border-concrete-100 px-4 py-3">
+                    <div>
+                        <h2 id="card-preview-title" class="font-semibold">Pratinjau ID card</h2>
+                        <p class="text-sm text-ink-500" x-text="previewCard?.name"></p>
+                    </div>
+                    <button
+                        type="button"
+                        class="btn btn-ghost btn-icon"
+                        aria-label="Tutup pratinjau kartu"
+                        x-on:click="previewCard = null">
+                        <x-icon name="x" :size="18" />
+                    </button>
+                </header>
+
+                <div class="flex justify-center gap-2 border-b border-concrete-100 p-3">
+                    <button
+                        type="button"
+                        class="btn btn-sm"
+                        x-bind:class="previewSide === 'front' ? 'btn-primary' : 'btn-secondary'"
+                        x-on:click="previewSide = 'front'">
+                        Depan
+                    </button>
+                    <button
+                        type="button"
+                        class="btn btn-sm"
+                        x-bind:class="previewSide === 'back' ? 'btn-primary' : 'btn-secondary'"
+                        x-on:click="previewSide = 'back'">
+                        Belakang
+                    </button>
+                </div>
+
+                <div class="grid min-h-[360px] place-items-center bg-concrete-50 p-5">
+                    <article
+                        x-show="previewSide === 'front'"
+                        class="relative flex h-[300px] w-[190px] flex-col overflow-hidden rounded-xl border border-concrete-200 bg-white shadow-sm">
+                        <div
+                            class="h-[118px] w-full shrink-0 px-3.5 pt-3 text-left"
+                            x-bind:class="{
+                                'bg-[#c45a11] text-white': previewCard?.role === 'teknisi',
+                                'bg-blue-700 text-white': previewCard?.role === 'noc',
+                                'bg-brand-900 text-white': ['admin', 'owner'].includes(previewCard?.role)
+                            }">
+                            <div class="flex items-center gap-1.5 text-xs font-bold leading-tight">
+                                <span class="grid size-4 place-items-center rounded bg-hazard-500 text-ink-900">
+                                    <x-icon name="lock" :size="11" />
+                                </span>
+                                <span>Smart Gudang</span>
+                            </div>
+                            <p class="mt-0.5 truncate text-[10px] opacity-90">[NAMA SEKOLAH] · Lab TKJ</p>
+                        </div>
+
+                        <div class="relative flex flex-1 flex-col items-center bg-white px-3 pb-4 text-center">
+                            <div class="-mt-11 mb-2 grid size-[84px] shrink-0 place-items-center overflow-hidden rounded-full border-4 border-white bg-[#e8eae6] shadow-xs">
+                                <x-icon name="users" :size="30" class="text-ink-500" />
+                            </div>
+                            <strong class="w-full truncate text-[15px] font-bold leading-snug text-ink-900" x-text="previewCard?.name"></strong>
+                            <span
+                                class="mt-1.5 inline-block rounded-md px-3 py-0.5 text-[10px] font-bold tracking-wider uppercase"
+                                x-bind:class="{
+                                    'bg-out-600 text-white': previewCard?.role === 'teknisi',
+                                    'bg-blue-700 text-white': previewCard?.role === 'noc',
+                                    'bg-ink-800 text-white': ['admin', 'owner'].includes(previewCard?.role)
+                                }"
+                                x-text="previewCard?.role?.toUpperCase()"></span>
+                            <span class="mt-2 block font-mono text-xs text-ink-600" x-text="previewCard?.member_number || '—'"></span>
+                        </div>
+
+                        <div class="h-2.5 w-full shrink-0" style="background: repeating-linear-gradient(135deg, #18181b 0 6px, #facc15 6px 12px)"></div>
+                    </article>
+
+                    <article
+                        x-show="previewSide === 'back'"
+                        class="flex h-[300px] w-[190px] flex-col justify-between overflow-hidden rounded-xl border border-concrete-200 bg-white p-3.5 shadow-sm">
+                        <div class="space-y-2.5 text-left">
+                            <div>
+                                <p class="text-[11px] font-bold text-ink-900">Akses</p>
+                                <p
+                                    class="mt-0.5 text-[10px] leading-snug text-ink-600"
+                                    x-text="previewCard?.role === 'admin' || previewCard?.role === 'owner'
+                                        ? 'Kartu ini dapat membuka pintu gudang langsung.'
+                                        : 'Pintu terbuka setelah tap kartu ini lalu tap kartu Admin.'"></p>
+                            </div>
+                            <div>
+                                <p class="text-[11px] font-bold text-ink-900">Ketentuan</p>
+                                <p class="mt-0.5 text-[10px] leading-snug text-ink-600">
+                                    Kartu bersifat pribadi dan tidak boleh dipinjamkan. Bila hilang, segera lapor ke Admin agar kartu diblokir.
+                                </p>
+                            </div>
+                        </div>
+
+                        <div class="mt-auto flex flex-col items-center gap-1">
+                            <div
+                                x-qr-code="previewBarcode()"
+                                class="grid size-[92px] place-items-center bg-white p-1"
+                                role="img"
+                                aria-label="QR code anggota"></div>
+                            <span class="font-mono text-[10px] text-ink-700" x-text="previewCard?.member_number || '—'"></span>
+                        </div>
+                    </article>
+                </div>
+            </section>
+        </div>
     </div>
 
     <section x-show="registering" x-cloak>
@@ -256,7 +456,10 @@ $cards ??= collect();
         </p>
 
         <div class="grid items-start gap-4 lg:grid-cols-2">
-            <div class="panel space-y-4 p-4">
+            <form method="POST" action="{{ route('cards.store') }}" class="panel space-y-4 p-4">
+                @csrf
+                <input type="hidden" name="role" x-bind:value="form.role">
+                <input type="hidden" name="active" value="1">
                 <section>
                     <h2 class="mb-2 flex items-center gap-2 font-bold">
                         <span class="grid size-6 place-items-center rounded-full bg-brand-900 text-xs text-white">1</span>
@@ -270,6 +473,9 @@ $cards ??= collect();
                         <x-icon name="rfid" :size="20" />
                         <input
                             x-model="form.uid"
+                            name="uid"
+                            required
+                            maxlength="50"
                             class="input code min-w-0 flex-1"
                             placeholder="Tap kartu di reader"
                             aria-label="UID kartu">
@@ -288,13 +494,19 @@ $cards ??= collect();
                     </h2>
                     <label class="block">
                         <span class="label">Nama lengkap</span>
-                        <input x-model="form.name" class="input" placeholder="Rizky Pratama">
+                        <input x-model="form.name" name="name" required maxlength="80" class="input" placeholder="Nama Anggota">
                     </label>
 
                     <div class="grid grid-cols-2 gap-3">
                         <label>
                             <span class="label">Nomor anggota</span>
-                            <input x-model="form.number" class="input code" placeholder="SG-2026-014">
+                            <input x-model="form.number" name="member_number" required class="input code" readonly>
+
+                            <p
+                                x-show="numberError"
+                                x-text="numberError"
+                                class="error-text">
+                            </p>
                         </label>
                         <label>
                             <span class="label">Berlaku sampai</span>
@@ -390,13 +602,13 @@ $cards ??= collect();
                     <p class="hint">Template diunggah di menu Template ID Card. Template sesuai peran dipilih otomatis.</p>
                 </section>
 
-                <button type="button" class="btn btn-primary w-full">
+                <button type="submit" class="btn btn-primary w-full">
                     Simpan dan aktifkan kartu
                 </button>
                 <p class="text-center text-xs text-ink-500">
-                    Pratinjau frontend saja; data belum disimpan.
+                    UID, nama, nomor anggota, peran, dan status aktif akan disimpan.
                 </p>
-            </div>
+            </form>
 
             <section class="panel p-4" x-data="{ flipped: false }">
                 <div class="mb-4 flex flex-wrap items-center justify-between gap-2">
@@ -417,7 +629,7 @@ $cards ??= collect();
                 </div>
 
                 <div class="flex flex-col items-center">
-                    <div class="relative h-[300px] w-[190px]" style="perspective: 1000px">
+                    <div class="print-area relative h-[300px] w-[190px]" style="perspective: 1000px">
                         <div
                             class="relative h-full w-full"
                             x-bind:style="flipped
@@ -460,7 +672,7 @@ $cards ??= collect();
 
                                     <strong
                                         class="w-full truncate text-[15px] font-bold leading-snug text-ink-900"
-                                        x-text="form.name || 'Rizky Pratama'"></strong>
+                                        x-text="form.name || 'Nama Anggota'"></strong>
 
                                     <span
                                         class="mt-1.5 inline-block rounded-md px-3 py-0.5 text-[10px] font-bold tracking-wider uppercase"
@@ -478,7 +690,8 @@ $cards ??= collect();
 
                                 <div
                                     class="h-2.5 w-full shrink-0"
-                                    style="background: repeating-linear-gradient(135deg, #18181b 0 6px, #facc15 6px 12px)"></div>
+                                    style="background: repeating-linear-gradient(135deg, #18181b 0 6px, #facc15 6px 12px)">
+                                </div>
                             </article>
 
                             {{-- Sisi belakang --}}
@@ -501,16 +714,13 @@ $cards ??= collect();
                                     </div>
                                 </div>
 
-                                <div class="pt-2 text-center">
+                                <div class="mt-auto flex flex-col items-center gap-1">
                                     <div
-                                        class="mx-auto h-9 w-full max-w-[146px]"
-                                        style="background: repeating-linear-gradient(90deg, #18181b 0 2px, transparent 2px 3.5px, #18181b 3.5px 4.5px, transparent 4.5px 7px)"></div>
-                                    <span
-                                        class="mt-1 block font-mono text-[10px] font-semibold text-ink-800"
-                                        x-text="form.number || 'SG-2026-014'"></span>
-                                    <span
-                                        class="block text-[9px] text-ink-500"
-                                        x-text="form.expires ? 'Berlaku sampai ' + form.expires : 'Berlaku sampai Juni 2027'"></span>
+                                        x-qr-code="memberBarcode()"
+                                        class="grid size-[92px] place-items-center bg-white p-1"
+                                        role="img"
+                                        aria-label="QR code anggota"></div>
+                                    <span class="font-mono text-[10px] text-ink-700" x-text="form.number || 'SG-2026-014'"></span>
                                 </div>
                             </article>
                         </div>
@@ -522,7 +732,7 @@ $cards ??= collect();
                 </div>
 
                 <p class="mt-4 text-xs text-ink-500">
-                    UID kartu sengaja tidak dicetak agar tidak mudah digandakan. Barcode di belakang berisi nomor anggota.
+                    UID kartu sengaja tidak dicetak agar tidak mudah digandakan. QR code di belakang berisi nomor anggota.
                 </p>
             </section>
         </div>
@@ -613,7 +823,7 @@ $cards ??= collect();
                     required
                     maxlength="80"
                     class="input @error('name') input-error @enderror"
-                    placeholder="Rizky Pratama">
+                    placeholder="Nama Anggota">
             </x-field>
 
             <fieldset>

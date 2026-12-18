@@ -57,12 +57,16 @@ export default ({
     candidate: null, // { code, name, stock, unit, found, from: 'camera'|'link' } menunggu konfirmasi
     _controls: null,
     _ignored: {},
+    _scanHintTimer: null,
 
     init() {
         this.message = this.idleMessage();
         this.readUrl();
         this._onKey = (e) => this.captureGlobal(e);
-        this._refocus = () => setTimeout(() => this.focus(), 60);
+        this._refocus = () => {
+            setTimeout(() => this.focus(), 60);
+            if (this.mode === 'in') setTimeout(() => this.scheduleCameraHint(), 70);
+        };
         this._onVisible = () => {
             if (document.hidden) return this.camState === 'on' && this.stopCamera('paused');
             if (this.camState === 'paused' && this.input === 'kamera') this.startCamera();
@@ -227,6 +231,9 @@ export default ({
             }
         }
         this.busy = false;
+        if (this.mode === 'in' && this.input === 'kamera' && this.camState === 'on' && !this.candidate) {
+            this.scheduleCameraHint();
+        }
         this.$nextTick(() => this.focus());
     },
 
@@ -239,10 +246,24 @@ export default ({
         if (!ok) throw new HttpError(500, 'Respons server tidak sesuai format yang diharapkan. Laporkan ke tim backend (lihat kontrak-payload.md).');
     },
 
-    handleIn(code, data) {
+        handleIn(code, data) {
         const prefill = data.found
-            ? { name: data.item.name, serial: code, category_id: data.item.category_id ?? '', supplier: data.item.supplier ?? '', qty: 1 }
-            : { name: '', serial: code, category_id: '', supplier: '', qty: 1 };
+            ? {
+                name: data.item.name,
+                serial: code,
+                category_id: data.item.category_id ?? '',
+                supplier: data.item.supplier ?? '',
+                qty: 1,
+                known: true,
+            }
+            : {
+                name: '',
+                serial: code,
+                category_id: '',
+                supplier: '',
+                qty: 1,
+                known: false,
+            };
         this.state = 'success';
         this.message = data.found
             ? `${data.item.name} dikenali. Lengkapi jumlah dan supplier di form.`
@@ -251,7 +272,7 @@ export default ({
         beep(true);
         window.dispatchEvent(new CustomEvent('scan-result', { detail: { mode: 'in', code, found: data.found, prefill } }));
     },
-
+    
     handleOut(job, data) {
         const item = { ...data.item, stock_after: Number(data.item.stock_after) || 0, low_stock: Boolean(data.item.low_stock) };
         this.state = item.low_stock ? 'warning' : 'success';
@@ -316,10 +337,42 @@ export default ({
         }
         this.camState = 'starting';
         this.camError = '';
+        if (this.mode === 'in') {
+            this.state = 'idle';
+            this.message = this.idleMessage();
+        }
         try {
             // Dimuat hanya saat kamera dipakai (±150 kB), tidak membebani halaman lain
             const { BrowserMultiFormatReader } = await import('@zxing/browser');
-            this._reader ??= new BrowserMultiFormatReader(undefined, { delayBetweenScanAttempts: 120, delayBetweenScanSuccess: 600 });
+            const options = { delayBetweenScanAttempts: 120, delayBetweenScanSuccess: 600 };
+            if (this.mode === 'in') {
+                const { BarcodeFormat, DecodeHintType } = await import('@zxing/library');
+                const hints = new Map([
+                    [DecodeHintType.POSSIBLE_FORMATS, [
+                        BarcodeFormat.EAN_13,
+                        BarcodeFormat.CODE_128,
+                        BarcodeFormat.EAN_8,
+                        BarcodeFormat.CODE_39,
+                        BarcodeFormat.CODE_93,
+                        BarcodeFormat.CODABAR,
+                        BarcodeFormat.ITF,
+                        BarcodeFormat.UPC_A,
+                        BarcodeFormat.UPC_E,
+                        BarcodeFormat.QR_CODE,
+                        BarcodeFormat.MICRO_QR_CODE,
+                        BarcodeFormat.DATA_MATRIX,
+                        BarcodeFormat.AZTEC,
+                        BarcodeFormat.PDF_417,
+                        BarcodeFormat.MAXICODE,
+                        BarcodeFormat.RSS_14,
+                        BarcodeFormat.RSS_EXPANDED,
+                    ]],
+                    [DecodeHintType.TRY_HARDER, true],
+                ]);
+                this._reader ??= new BrowserMultiFormatReader(hints, options);
+            } else {
+                this._reader ??= new BrowserMultiFormatReader(undefined, options);
+            }
             let saved = '';
             try { saved = localStorage.getItem('scan-camera') || ''; } catch {}
             const constraints = this.cameraId || saved
@@ -329,10 +382,21 @@ export default ({
                 if (result) this.onCameraRead(result.getText());
             });
             this.camState = 'on';
+            if (this.mode === 'in') this.scheduleCameraHint();
             // Daftar kamera baru lengkap setelah izin diberikan
             const devices = await navigator.mediaDevices.enumerateDevices();
             this.cameras = devices.filter((d) => d.kind === 'videoinput').map((d, i) => ({ id: d.deviceId, label: d.label || `Kamera ${i + 1}` }));
             const track = this.$refs.video?.srcObject?.getVideoTracks?.()[0];
+            if (this.mode === 'in') {
+                try {
+                    const focusModes = track?.getCapabilities?.().focusMode ?? [];
+                    if (focusModes.includes('continuous')) {
+                        await track.applyConstraints({ advanced: [{ focusMode: 'continuous' }] });
+                    }
+                } catch {
+                    // Autofocus is optional and not exposed by every webcam.
+                }
+            }
             this.cameraId = track?.getSettings?.().deviceId || this.cameraId || this.cameras[0]?.id || '';
         } catch (error) {
             this.camState = 'error';
@@ -350,9 +414,38 @@ export default ({
     },
 
     stopCamera(next = 'off') {
+        this.clearCameraHint();
         try { this._controls?.stop(); } catch {}
         this._controls = null;
         if (this.camState !== 'error' || next === 'off') this.camState = next;
+    },
+
+    scheduleCameraHint() {
+        this.clearCameraHint();
+        if (
+            this.mode !== 'in'
+            || this.input !== 'kamera'
+            || this.camState !== 'on'
+            || this.candidate
+            || document.querySelector('[data-modal-open]')
+        ) return;
+
+        this._scanHintTimer = setTimeout(() => {
+            this._scanHintTimer = null;
+            if (
+                this.input !== 'kamera'
+                || this.camState !== 'on'
+                || this.candidate
+                || document.querySelector('[data-modal-open]')
+            ) return;
+            this.state = 'warning';
+            this.message = 'Belum ada barcode terbaca. Luruskan barcode, dekatkan kamera, dan hindari pantulan cahaya.';
+        }, 8000);
+    },
+
+    clearCameraHint() {
+        if (this._scanHintTimer) clearTimeout(this._scanHintTimer);
+        this._scanHintTimer = null;
     },
 
     toggleCamera() {
@@ -371,6 +464,11 @@ export default ({
         if (!code || this.candidate || this.busy) return;
         // Kode yang baru saja diabaikan/dicatat tidak langsung muncul lagi selama 4 detik
         if (Date.now() - (this._ignored[code] || 0) < 4000) return;
+        if (this.mode === 'in') {
+            this.clearCameraHint();
+            this.state = 'idle';
+            this.message = 'Barcode terbaca. Memeriksa data...';
+        }
         this.propose(code, 'camera');
     },
 
@@ -407,6 +505,9 @@ export default ({
     dismissCandidate() {
         if (this.candidate) this._ignored[this.candidate.code] = Date.now();
         this.candidate = null;
+        if (this.mode === 'in' && this.input === 'kamera' && this.camState === 'on') {
+            this.scheduleCameraHint();
+        }
         if (this.input === 'usb') this.$nextTick(() => this.focus());
     },
 

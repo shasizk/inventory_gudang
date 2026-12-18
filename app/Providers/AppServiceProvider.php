@@ -2,6 +2,8 @@
 
 namespace App\Providers;
 
+use App\Models\DoorLog;
+use App\Observers\DoorLogObserver;
 use Illuminate\Support\Facades\View;
 use Illuminate\Support\ServiceProvider;
 
@@ -14,6 +16,8 @@ class AppServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
+        DoorLog::observe(DoorLogObserver::class);
+
         $roles  = ['owner', 'admin', 'teknisi', 'noc'];
         $isDemo = fn () => (bool) config('app.ui_demo', app()->isLocal());
 
