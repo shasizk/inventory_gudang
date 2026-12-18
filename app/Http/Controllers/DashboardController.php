@@ -6,14 +6,54 @@ use App\Models\BorrowingItem;
 use App\Models\IncomingItem;
 use App\Models\OutgoingItem;
 use App\Models\StockSetting;
+use Illuminate\Http\JsonResponse;
+use Illuminate\Http\Request;
 use Illuminate\Support\Collection;
 
 class DashboardController extends Controller
 {
+    public function circulation(Request $request): JsonResponse
+    {
+        $filters = $request->validate([
+            'range' => ['nullable', 'in:7d,14d,30d'],
+        ]);
+        $days = (int) rtrim($filters['range'] ?? '14d', 'd');
+        $start = today()->subDays($days - 1);
+        $end = today()->endOfDay();
+
+        $incomingByDate = IncomingItem::query()
+            ->whereBetween('received_at', [$start, $end])
+            ->get(['received_at', 'qty'])
+            ->groupBy(fn (IncomingItem $item) => $item->received_at->toDateString())
+            ->map(fn (Collection $items) => (int) $items->sum('qty'));
+
+        $outgoingByDate = OutgoingItem::query()
+            ->whereBetween('created_at', [$start, $end])
+            ->get(['created_at'])
+            ->groupBy(fn (OutgoingItem $item) => $item->created_at->toDateString())
+            ->map(fn (Collection $items) => $items->count());
+
+        $labels = [];
+        $incoming = [];
+        $outgoing = [];
+
+        for ($date = $start->copy(); $date->lte(today()); $date->addDay()) {
+            $dateKey = $date->toDateString();
+            $labels[] = $date->locale('id')->translatedFormat('d M');
+            $incoming[] = (int) ($incomingByDate->get($dateKey, 0));
+            $outgoing[] = (int) ($outgoingByDate->get($dateKey, 0));
+        }
+
+        return response()->json([
+            'labels' => $labels,
+            'in' => $incoming,
+            'out' => $outgoing,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, max-age=0');
+    }
+
     public function index()
     {
-        $key = fn (int|string $categoryId, string $name): string =>
-            (int) $categoryId . '|' . trim($name);
+        $key = fn (int|string $categoryId, string $name): string => (int) $categoryId.'|'.trim($name);
 
         $incoming = IncomingItem::query()
             ->with(['category', 'serialNumber.category'])
@@ -29,27 +69,23 @@ class DashboardController extends Controller
             ->whereHas('borrowing', fn ($query) => $query->whereNull('returned_at'))
             ->get();
 
-        $incomingByKey = $incoming->groupBy(fn (IncomingItem $row) =>
-            $key($row->category_id, $row->item_name)
+        $incomingByKey = $incoming->groupBy(fn (IncomingItem $row) => $key($row->category_id, $row->item_name)
         );
 
-        $outgoingByKey = $outgoing->groupBy(fn (OutgoingItem $row) =>
-            $key(
-                $row->serialNumber?->category_id ?? 0,
-                $row->serialNumber?->item_name ?? ''
-            )
+        $outgoingByKey = $outgoing->groupBy(fn (OutgoingItem $row) => $key(
+            $row->serialNumber?->category_id ?? 0,
+            $row->serialNumber?->item_name ?? ''
+        )
         );
 
-        $borrowedByKey = $borrowed->groupBy(fn (BorrowingItem $row) =>
-            $key(
-                $row->serialNumber?->category_id ?? 0,
-                $row->serialNumber?->item_name ?? ''
-            )
+        $borrowedByKey = $borrowed->groupBy(fn (BorrowingItem $row) => $key(
+            $row->serialNumber?->category_id ?? 0,
+            $row->serialNumber?->item_name ?? ''
+        )
         );
 
         $settings = StockSetting::query()->get()->keyBy(
-            fn (StockSetting $setting) =>
-                $key($setting->category_id, $setting->item_name)
+            fn (StockSetting $setting) => $key($setting->category_id, $setting->item_name)
         );
 
         $keys = collect()
@@ -64,8 +100,8 @@ class DashboardController extends Controller
             $incomingByKey,
             $outgoingByKey,
             $borrowedByKey,
-            $settings,
-            $key
+            $settings
+
         ) {
             [$categoryId, $name] = explode('|', $itemKey, 2);
 

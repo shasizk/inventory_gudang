@@ -26,7 +26,7 @@
             </span>
             <span class="hidden min-w-0 leading-tight sm:block">
                 <span class="block truncate font-display text-[17px] font-bold" style="font-stretch: 112%">{{ config('app.name', 'Smart Gudang') }}</span>
-                <span class="block truncate text-xs text-brand-300">SMK · Gudang TKJ</span>
+                <span class="block truncate text-xs text-brand-300">Inventory Karlink</span>
             </span>
         </a>
 

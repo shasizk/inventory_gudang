@@ -387,7 +387,7 @@ Route::prefix('ajax')->name('ajax.')->group(function () {
     // dipake backend (DoorApiController@pending)
     // Route::get('/rfid/pending', $notYet)->name('rfid.pending');
     Route::get('/activity/latest', $notYet)->name('activity.latest');
-    Route::get('/stats/circulation', $notYet)->name('stats.circulation');
+    Route::get('/stats/circulation', [DashboardController::class, 'circulation'])->name('stats.circulation');
     Route::get('/barang/lookup', [IncomingItemController::class, 'lookup'])->name('barang.lookup');
     Route::post('/barang/keluar/scan',[OutgoingItemController::class, 'scan'])->name('barang.keluar.scan');
 });

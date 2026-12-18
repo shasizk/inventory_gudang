@@ -24,6 +24,16 @@
         $loans ??= null;
         $stockSummary ??= null;
         $stockItems = collect($stocks ?? []);
+        $purchaseItems = $stockItems
+            ->filter(fn ($item) => (int) $item->min_stock > 0 && (int) $item->stock <= (int) $item->min_stock)
+            ->sortBy(fn ($item) => (int) $item->stock / max(1, (int) $item->min_stock))
+            ->values();
+        $purchaseUnits = (int) $purchaseItems->sum(
+            fn ($item) => max(0, (int) $item->min_stock - (int) $item->stock)
+        );
+        $unconfiguredEmptyItems = $stockItems->filter(
+            fn ($item) => (int) $item->stock <= 0 && (int) $item->min_stock <= 0
+        );
         $amanStockItems = $stockItems->filter(
             fn ($item) => (int) $item->stock > (int) $item->min_stock
         )->values();
@@ -211,35 +221,16 @@
                     </dl>
 
                     <div class="relative mt-3">
-                        <p class="h-5 text-sm font-medium text-ink-700" aria-live="polite" x-text="readout"></p>
-                        {{-- Batang divergen: masuk di atas garis nol, keluar di bawahnya, skala sama --}}
-                        <div x-show="!loading && !error && !empty" x-on:mouseleave="hover = null">
-                            <div class="relative flex h-[200px] items-stretch gap-0.5" role="img"
-                                 x-bind:aria-label="'Masuk ' + totals.in + ' unit, keluar ' + totals.out + ' unit dalam ' + days.length + ' hari'">
-                                <span class="pointer-events-none absolute inset-x-0 top-1/2 h-0.5 -translate-y-1/2 bg-ink-700" aria-hidden="true"></span>
-                                <template x-for="(d, i) in days" :key="i">
-                                    <div class="flex flex-1 flex-col rounded-md" x-on:mouseenter="hover = i" x-bind:class="hover === i && 'bg-concrete-100'">
-                                        <div class="flex flex-1 items-end justify-center pb-[2px]">
-                                            <span class="w-full max-w-[18px] rounded-t-[4px] bg-in-600" x-bind:style="'height:' + pct(d.in)"></span>
-                                        </div>
-                                        <div class="flex flex-1 items-start justify-center pt-[2px]">
-                                            <span class="w-full max-w-[18px] rounded-b-[4px] bg-out-600" x-bind:style="'height:' + pct(d.out)"></span>
-                                        </div>
-                                    </div>
-                                </template>
-                            </div>
-                            <div class="mt-1.5 flex gap-0.5" aria-hidden="true">
-                                <template x-for="(d, i) in days" :key="i">
-                                    <span class="h-4 flex-1 truncate text-center text-[11px] text-ink-500" x-text="showLabel(i) ? d.label.split(' ')[0] : ''"></span>
-                                </template>
-                            </div>
+                        <div x-show="!loading && !error && !empty" class="relative h-72">
+                            <canvas x-ref="canvas" role="img"
+                                    aria-label="Grafik barang masuk dan keluar per hari selama 14 hari terakhir"></canvas>
                         </div>
-                        <div x-show="loading" class="flex h-[220px] items-center gap-1" aria-hidden="true">
+                        <div x-show="loading" class="flex h-72 items-end gap-3 px-5 pb-12" aria-hidden="true">
                             @foreach ([40, 65, 30, 80, 55, 70, 45, 60, 35, 75, 50, 66, 42, 58] as $h)
-                                <div class="skeleton flex-1" style="height: {{ $h }}%"></div>
+                                <div class="skeleton w-full rounded-t" style="height: {{ $h }}%"></div>
                             @endforeach
                         </div>
-                        <div x-show="!loading && (error || empty)" x-cloak class="grid h-[220px] place-items-center rounded-[10px] bg-concrete-50 text-center">
+                        <div x-show="!loading && (error || empty)" x-cloak class="grid h-72 place-items-center rounded-[10px] bg-concrete-50 text-center">
                             <div class="px-6">
                                 <p class="font-semibold" x-text="error ? 'Grafik belum dapat ditampilkan' : 'Belum ada pergerakan barang'"></p>
                                 <p class="mt-1 text-sm text-ink-500" x-text="error ? error : 'Scan barang masuk atau keluar akan langsung terlihat di sini.'"></p>
@@ -283,6 +274,119 @@
                 @endif
             </section>
         </div>
+
+        @if (in_array($role, ['owner', 'admin'], true))
+            {{-- Rekomendasi pengadaan memakai batas minimum yang sudah diatur, bukan perkiraan tanpa data. --}}
+            <section class="panel" aria-labelledby="purchase-title">
+                <header class="panel-head flex-wrap">
+                    <div class="flex min-w-0 items-start gap-3">
+                        <span class="grid size-10 shrink-0 place-items-center rounded-xl bg-warn-50 text-warn-700">
+                            <x-icon name="boxes" :size="20" />
+                        </span>
+                        <div>
+                            <h2 id="purchase-title" class="panel-title">Prioritas pengadaan</h2>
+                            <p class="mt-0.5 text-sm text-ink-500">
+                                Saran isi ulang agar stok kembali ke batas minimum yang ditetapkan.
+                            </p>
+                        </div>
+                    </div>
+                    <a href="{{ route('stok.index') }}" class="btn btn-secondary btn-sm">Tinjau batas stok</a>
+                </header>
+
+                @if ($purchaseItems->isNotEmpty())
+                    <div class="grid gap-3 border-b border-concrete-100 bg-concrete-50/70 px-[22px] py-4 sm:grid-cols-2">
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Jenis perlu pengadaan</p>
+                            <p class="num mt-1 font-display text-2xl font-bold text-ink-900" style="font-stretch: 112%">
+                                {{ $purchaseItems->count() }}
+                            </p>
+                        </div>
+                        <div>
+                            <p class="text-xs font-semibold uppercase tracking-wide text-ink-500">Perkiraan isi ulang minimum</p>
+                            <p class="num mt-1 font-display text-2xl font-bold text-warn-700" style="font-stretch: 112%">
+                                {{ $fmt($purchaseUnits) }} <span class="text-sm font-semibold">unit campuran</span>
+                            </p>
+                        </div>
+                    </div>
+
+                    <ol class="divide-y divide-concrete-100">
+                        @foreach ($purchaseItems->take(5) as $item)
+                            @php
+                                $stockQty = (int) $item->stock;
+                                $minimumQty = (int) $item->min_stock;
+                                $addQty = max(0, $minimumQty - $stockQty);
+                                $stockPercent = min(100, (int) round($stockQty / max(1, $minimumQty) * 100));
+                                $isEmpty = $stockQty <= 0;
+                            @endphp
+                            <li class="grid gap-3 px-[22px] py-4 sm:grid-cols-[minmax(0,1.3fr)_minmax(180px,1fr)_auto] sm:items-center">
+                                <div class="min-w-0">
+                                    <div class="flex flex-wrap items-center gap-2">
+                                        <p class="truncate font-semibold text-ink-900">{{ $item->name }}</p>
+                                        <span @class([
+                                            'badge',
+                                            'badge-bad' => $isEmpty,
+                                            'badge-warn' => ! $isEmpty,
+                                        ])>
+                                            {{ $isEmpty ? 'Habis' : 'Menipis' }}
+                                        </span>
+                                    </div>
+                                    <p class="mt-0.5 truncate text-sm text-ink-500">{{ $item->category ?: 'Tanpa kategori' }}</p>
+                                </div>
+
+                                <div>
+                                    <div class="flex items-center justify-between gap-3 text-xs">
+                                        <span class="text-ink-500">Stok saat ini</span>
+                                        <span class="num font-semibold text-ink-900">
+                                            {{ $fmt($stockQty) }} / {{ $fmt($minimumQty) }} {{ $unitOf($item) }}
+                                        </span>
+                                    </div>
+                                    <div class="mt-1.5 h-2 overflow-hidden rounded-full bg-concrete-100"
+                                         role="img"
+                                         aria-label="Stok {{ $stockQty }} dari batas minimum {{ $minimumQty }}">
+                                        <div @class([
+                                            'h-full rounded-full',
+                                            'bg-bad-500' => $isEmpty,
+                                            'bg-warn-500' => ! $isEmpty,
+                                        ]) style="width: {{ $stockPercent }}%"></div>
+                                    </div>
+                                </div>
+
+                                <p @class([
+                                    'whitespace-nowrap rounded-lg px-3 py-2 text-sm font-semibold sm:text-right',
+                                    'bg-bad-50 text-bad-700' => $isEmpty,
+                                    'bg-warn-50 text-warn-700' => ! $isEmpty,
+                                ])>
+                                    Tambah {{ $fmt($addQty) }} {{ $unitOf($item) }}
+                                </p>
+                            </li>
+                        @endforeach
+                    </ol>
+                    @if ($purchaseItems->count() > 5)
+                        <p class="border-t border-concrete-100 px-[22px] py-3 text-sm text-ink-500">
+                            {{ $purchaseItems->count() - 5 }} jenis lainnya perlu ditinjau di halaman stok.
+                        </p>
+                    @endif
+                    <p class="px-[22px] pb-4 text-xs text-ink-500">
+                        Jumlah pengadaan hanya menutup kekurangan sampai batas minimum; sesuaikan dengan kebutuhan dan lead time supplier.
+                    </p>
+                @elseif ($unconfiguredEmptyItems->isNotEmpty())
+                    <div class="flex flex-wrap items-center justify-between gap-3 px-[22px] py-5">
+                        <p class="max-w-2xl text-sm text-ink-700">
+                            {{ $unconfiguredEmptyItems->count() }} jenis barang habis tetapi batas minimumnya belum diatur.
+                            Atur batas minimum agar saran jumlah pengadaan bisa dihitung.
+                        </p>
+                        <a href="{{ route('stok.index', ['status' => 'habis']) }}" class="btn btn-secondary btn-sm">
+                            Atur batas minimum
+                        </a>
+                    </div>
+                @else
+                    <p class="flex items-center gap-3 px-[22px] py-5 text-sm text-ink-700">
+                        <span class="status-tile bg-ok-50 text-ok-700"><x-icon name="check" /></span>
+                        Semua stok yang memiliki batas minimum masih aman.
+                    </p>
+                @endif
+            </section>
+        @endif
 
         {{-- 4. Kondisi stok, peminjaman, aktivitas --}}
         <div @class(['grid gap-5', 'lg:grid-cols-2 xl:grid-cols-[1fr_1fr_1.35fr]' => $loans, 'lg:grid-cols-[1fr_1.4fr]' => ! $loans])>
